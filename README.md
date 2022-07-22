@@ -4,8 +4,7 @@ This pipeline is aimed a generating synthetic audio recordings of fake words,
 base on a corpus of texts
 
 ## Setup
-It's probably best that you set up paraphone's environment on oberon (some steps
-are dependent on the pucks)
+This is the setup for a paraphone venv. It requires a python >= 3.8 version.
 
 ```shell
 git clone ssh://git@gitlab.cognitive-ml.fr:1022/htiteux/paraphone.git
