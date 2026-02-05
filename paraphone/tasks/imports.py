@@ -1,20 +1,19 @@
 import abc
-import logging
 import re
 from collections import OrderedDict
 from dataclasses import dataclass
 from os import symlink
 from os.path import relpath
 from pathlib import Path
-from shutil import copytree, copyfile
-from typing import Dict, Type, Tuple, Iterable, Text, Set
-from typing_extensions import Literal
+from shutil import copyfile, copytree
+from typing import Dict, Iterable, Set, Text, Tuple, Type
 
 from sortedcontainers import SortedDict
+from typing_extensions import Literal
 
-from .base import BaseTask
 from ..utils import logger, pairwise
 from ..workspace import Workspace, WorkspaceCSV
+from .base import BaseTask
 
 Importers = Literal["librivox", "littaudio"]
 FileID = Text
@@ -69,6 +68,7 @@ class DatasetIndexCSV(WorkspaceCSV):
     """CSV that stores an index of the file ID -> file path index.
     The file path is relative to the workspace
     """
+
     header = ["file_id", "file_path"]
 
     def __init__(self, file_path: Path):
@@ -82,8 +82,10 @@ class DatasetIndexCSV(WorkspaceCSV):
         self._entries[file_id] = file_path
 
     def write_entries(self):
-        self.write([{"file_id": file_id, "file_path": file_path}
-                    for file_id, file_path in self._entries.items()])
+        self.write([
+            {"file_id": file_id, "file_path": file_path}
+            for file_id, file_path in self._entries.items()
+        ])
 
     def __iter__(self) -> Iterable[Tuple[FileID, Path]]:
         with self.dict_reader as dict_reader:
@@ -130,22 +132,17 @@ class DatasetImportTask(BaseTask):
     folder, by copying or symlinking it. Parses all the dataset files to
     build an index of the files in dataset/index.csv"""
 
-    requires = [
-        "datasets/"
-    ]
-    creates = [
-        "datasets/index.csv",
-        "datasets/raw/{dataset_name}/**/*.txt"
-    ]
+    requires = ["datasets/"]
+    creates = ["datasets/index.csv", "datasets/raw/{dataset_name}/**/*.txt"]
 
     importers: Dict[Importers, Type[BaseImporter]] = {
         "littaudio": LittAudioImporter,
-        "librivox": LibriVoxImporter
+        "librivox": LibriVoxImporter,
     }
 
-    def __init__(self, dataset_path: Path,
-                 dataset_type: Importers,
-                 copy=False, symlink=True):
+    def __init__(
+        self, dataset_path: Path, dataset_type: Importers, copy=False, symlink=True
+    ):
         super().__init__()
         assert not (copy and symlink)
         self.dataset_type = dataset_type
@@ -180,8 +177,7 @@ class DatasetImportTask(BaseTask):
 
         # importer will find files in the newly copied dataset. Already
         # existing files are just ignored
-        importer = self.importers[self.dataset_type](dataset_import_path,
-                                                     workspace)
+        importer = self.importers[self.dataset_type](dataset_import_path, workspace)
 
         # computing the file index (file_id -> file path relative to workspace)
         idx_file = workspace.root_path / Path("datasets/index.csv")
@@ -201,10 +197,7 @@ class FamiliesImportTask(BaseTask):
     'primary' family of each text file. From this, builds the larger families
     by grouping these primary families of text files."""
 
-    requires = [
-        "datasets/index.csv",
-        "config.yml"
-    ]
+    requires = ["datasets/index.csv", "config.yml"]
 
     creates = [
         "datasets/families/",
@@ -217,12 +210,12 @@ class FamiliesImportTask(BaseTask):
 
     def run(self, workspace: Workspace):
         lang = workspace.config["lang"]
-        dataset_metadata_csv = DatasetMetadataCSV(self.families_filepath,
-                                                  language=lang)
+        dataset_metadata_csv = DatasetMetadataCSV(self.families_filepath, language=lang)
 
         logger.info(f"Loading families from {self.families_filepath}...")
-        base_families: Dict[int, Set[FileID]] = SortedDict({i: set()
-                                                            for i in range(64)})
+        base_families: Dict[int, Set[FileID]] = SortedDict({
+            i: set() for i in range(64)
+        })
         for file_id, family_id in dataset_metadata_csv:
             logger.debug(f"Found family {family_id} for file {file_id}")
             base_families[family_id].add(file_id)
@@ -230,18 +223,21 @@ class FamiliesImportTask(BaseTask):
         # TODO : maybe check for empty intersection
         max_fam_count = max(len(fam) for fam in base_families.values())
         min_fam_count = min(len(fam) for fam in base_families.values())
-        logger.info(f"There are between {min_fam_count} and {max_fam_count} texts for"
-                    f" all 64 primary families")
+        logger.info(
+            f"There are between {min_fam_count} and {max_fam_count} texts for"
+            f" all 64 primary families"
+        )
 
         logger.info("Building metafamilies unions...")
 
         families: Dict[int, Dict[int, Set[FileID]]] = SortedDict({64: base_families})
-        families_ids = [2 ** i for i in range(0, 6)]
+        families_ids = [2**i for i in range(0, 6)]
 
         for current_fam_id in reversed(families_ids):
             previous_fam_id = current_fam_id * 2
-            families[current_fam_id] = SortedDict({i: set()
-                                                   for i in range(current_fam_id)})
+            families[current_fam_id] = SortedDict({
+                i: set() for i in range(current_fam_id)
+            })
 
             groups_couples = pairwise(families[previous_fam_id].values())
             for group_id, (group_a, group_b) in enumerate(groups_couples):
@@ -263,10 +259,7 @@ class FamiliesImportTask(BaseTask):
 
 
 class ImportGoogleSpeakCredentials(BaseTask):
-    creates = [
-        "synth/",
-        "synth/credentials.json"
-    ]
+    creates = ["synth/", "synth/credentials.json"]
 
     def __init__(self, credentials_path: Path):
         super().__init__()
@@ -276,5 +269,4 @@ class ImportGoogleSpeakCredentials(BaseTask):
         workspace.synth.mkdir(parents=True, exist_ok=True)
         assert self.credentials_path.is_file()
         logger.info(f"Importing credentials from {self.credentials_path}.")
-        copyfile(self.credentials_path,
-                 workspace.synth / Path("credentials.json"))
+        copyfile(self.credentials_path, workspace.synth / Path("credentials.json"))
