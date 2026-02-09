@@ -18,27 +18,39 @@ from .utils import count_lines
 
 class WorkspaceCSV:
     def __init__(
-        self, file_path: Path, separator: str = "\t", header: Optional[List[str]] = None
+        self,
+        file_path: Path,
+        separator: str = "\t",
+        header: Optional[List[str]] = None,
+        file_has_header: bool = True,
     ):
         self.file_path = file_path
         self.separator = separator
         self.header = header
+        self.file_has_header = file_has_header
 
     @property
-    @contextmanager
     def dict_reader(self) -> ContextManager[DictReader]:
         @contextmanager
         def _reader() -> Iterator[DictReader]:
+            if not self.file_has_header and self.header is None:
+                raise ValueError("header must be provided when has_header=False")
+
+            fieldnames = None if self.has_header else self.header
             with open(self.file_path, "r") as csv_file:
-                yield csv.DictReader(csv_file, delimiter=self.separator)
+                yield csv.DictReader(
+                    csv_file, fieldnames=fieldnames, delimiter=self.separator
+                )
 
         return _reader()
 
     @property
-    @contextmanager
     def dict_writer(self) -> ContextManager[DictWriter]:
         @contextmanager
         def _writer() -> Iterator[DictWriter]:
+            if self.header is None:
+                raise ValueError("header must be provided for writing")
+
             with open(self.file_path, "w") as csv_file:
                 yield csv.DictWriter(
                     csv_file, fieldnames=self.header, delimiter=self.separator
