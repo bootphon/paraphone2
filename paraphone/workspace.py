@@ -36,7 +36,7 @@ class WorkspaceCSV:
             if not self.file_has_header and self.header is None:
                 raise ValueError("header must be provided when has_header=False")
 
-            fieldnames = None if self.has_header else self.header
+            fieldnames = None if self.file_has_header else self.header
             with open(self.file_path, "r") as csv_file:
                 yield csv.DictReader(
                     csv_file, fieldnames=fieldnames, delimiter=self.separator
