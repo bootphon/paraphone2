@@ -34,8 +34,12 @@ VOICES = {
 
 class GoogleSpeakSynthesizer:
     SSML_TEMPLATE = """<speak><phoneme alphabet="ipa" ph="{phonemes}"></phoneme></speak>"""
-    STANDARD_VOICE_PRICE_PER_CHAR = 0.000004
-    WAVENET_VOICE_PRICE_PER_CHAR = 0.000016
+    TTS_PRICING_PER_CHAR = {
+        "standard": 0.000004,    # $4.00 per 1 million characters
+        "wavenet": 0.000016,     # $16.00 per 1 million characters
+        "neural2": 0.000016,     # $16.00 per 1 million characters (Same tier as WaveNet)
+        "chirp3": 0.000030,   # $30.00 per 1 million characters
+    }
     NUMBER_RETRIES = 4
     RETRY_WAIT_TIME = 10.0
 
