@@ -1,5 +1,5 @@
 [project]
-name = "paraphone"
+name = "paraphone2"
 version = "2.0beta"
 description = "Non-word generation from words corpus"
 readme = "README.md"
