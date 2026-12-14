@@ -1704,8 +1704,8 @@ wheels = [
 ]
 
 [[package]]
-name = "paraphone"
-version = "2.0a0"
+name = "paraphone2"
+version = "2.0b0"
 source = { editable = "." }
 dependencies = [
     { name = "aiolimiter" },
