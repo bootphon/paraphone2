@@ -1,74 +1,116 @@
-# Paraphone pipeline
+# paraphone2
 
-This pipeline is aimed a generating synthetic audio recordings of fake words,
-base on a corpus of texts
+Build word / non-word benchmarks (wuggy / swuggy) from a text corpus, optionally down to
+synthesised audio.
 
-## Setup
-This is the setup for a paraphone venv. It requires a python >= 3.8 version.
+Given a corpus and a language pack, paraphone tokenises the text, phonemises and syllabifies the
+words, generates fake words with [wuggy](https://github.com/WuggyCode/wuggy), filters them to a
+usable set, and (if you want) synthesises audio with Google TTS. Everything for one project lives
+in a *workspace* directory.
 
-```shell
-git clone ssh://git@gitlab.cognitive-ml.fr:1022/htiteux/paraphone.git
-cd paraphone
-# Using a venv. Works with a conda env as well
-python3 -m venv venv/
-. venv/bin/activate
-# this will install all required dependencies and add this package's 
-# command-line interface to your env
-pip install -e . 
+## Requirements
+
+- Python ≥ 3.12
+- [uv](https://docs.astral.sh/uv/)
+- A language pack — dictionaries, foldings, vowel/onset inventories, POS, etc. are **not**
+  bundled here. They're built separately (some sources like CELEX are licensed) and live in
+  `paraphone_languages`. English and French packs exist.
+
+## Install
+
+```sh
+git clone <repo> && cd paraphone
+uv sync
+uv run paraphone --help
 ```
 
 ## Usage
 
-This is the typical usage on oberon. Make sure you've activated the
-package's venv
+Commands take the workspace path first, then the step. A typical English run:
 
-```shell
-# this initializes a workspace
-paraphone workspaces/my_workspace/ init --lang fr
-# this imports the littaudio and librivox datasets for french, and does not copy them
-# (the folders are just symlinked)
-paraphone workspaces/myworkspace import dataset /scratch1/projects/InfTrain/dataset/text/FR/Librivox --type librivox --symlink
-paraphone workspaces/myworkspace import dataset /scratch1/projects/InfTrain/dataset/text/FR/LittAudio --type littaudio --symlink
-# this imports and builds the corpus families from the "matched2.csv" file
-paraphone workspaces/myworkspace import families /scratch1/projects/InfTrain/metadata/matched2.csv
-# then, we'll need to setup the dictionaries (paraphone automatically knows
-# from the workspace's config that it's for french
-paraphone workspaces/myworkspace dict-setup
-# then, it's tokenization time: text files are cleaned, parsed, and unique words that found a match in the dictionaries
-# are collected and stored in a csv file
-paraphone workspaces/myworkspace tokenize
-# Tokens are then phonemized to IPA, using the dictionaries (and phonemizer as a fallback), 
-# as well as the folding rules
-paraphone workspaces/myworkspace phonemize
-# We can now also syllabify (find the syllabic form) of each word, using the onsets
-# from either Lexique or Celex's syllabic forms (depending on Fr or En)
-paraphone workspaces/myworkspace syllabify
-# the syllabic forms are used by wuggy in its lexicon to generate
-# real word/ fake word pairs (10 of them for each real word in this case)
-paraphone workspaces/myworkspace wuggy --num_candidates 10
-# most of these pairs are trash. We'll need to filter them in some consecutive steps:
-# first, init the filtering "subpipeline"
-paraphone workspaces/myworkspace filter init
-# removing pairs where the phonetic form of the real word == phonetic form of fake word
-paraphone workspaces/myworkspace filter equal-pairs
-# removing homophones for real words. Only the most frequent of homophone is kept
-paraphone workspace/myworkspace filter homophones
-# removing wuggy non-words that are homophones to dictionnary words
-paraphone workspace/myworkspace filter wuggy-homophones
-# filtering out pairs that have a phonetic levenshtein edit distance > 2
-paraphone workspaces/myworkspace filter levenshtein --threshold 2 # optional filtering step
-# Last filter: it computes ngram scores using the full dataset as a basis,
-# then, for each corpus, balances its candidate pairs using Tu Anh's algorithm
-paraphone workspaces/myworkspace filter ngram 
+```sh
+WS=workspaces/my_en
 
-# then we can go on with synthesis test (you might want to check 
-# that all the phonemes are properly rendered in workspaces/synth/test/
-paraphone workspaces/myworkspace synth test 
-# ten the actual synthesis
-paraphone workspaces/myworkspace synth all 
+uv run paraphone $WS init -l en
+uv run paraphone $WS import language /path/to/paraphone_languages/en
 
+# Datasets are named. corpus = a folder of text; jsonl = {fileid, transcript} lines;
+# words = a precomputed word+count csv. Compressed files (.zst/.gz/.bz2/.xz) are read as-is.
+uv run paraphone $WS import jsonl train /path/to/train.jsonl.zst
 
+uv run paraphone $WS tokenize
+uv run paraphone $WS phonemize            # add --fallback to phonemise dict-misses with espeak
+uv run paraphone $WS syllabify --phonetic
 
+uv run paraphone $WS wuggy --phonetic -n 10   # 10 fake words per real word
+```
 
+### Filtering
 
+There are two filtering stages. Trim the **word list before generation**:
+
+```sh
+uv run paraphone $WS filter words phonetic init
+uv run paraphone $WS filter words phonetic length -n 3
+uv run paraphone $WS filter words phonetic pos               # needs pos.allowed in config.yml
+uv run paraphone $WS filter words phonetic frequency --drop-lowest 0.1
+```
+
+and the **generated pairs after**:
+
+```sh
+uv run paraphone $WS filter candidates phonetic init
+uv run paraphone $WS filter candidates phonetic equals
+uv run paraphone $WS filter candidates phonetic levenshtein --threshold 2
+uv run paraphone $WS filter candidates phonetic ngram -n 5
+# others: random, random-pairs, homophones, wuggy-homophones, remove-duplicates, min-candidates
+```
+
+Each filter reads the previous step and writes the next (`words_N_*.csv` / `candidates_N_*.csv`),
+logging how many it kept. Downstream reads the last step, or pick one with `--step N`.
+
+### Synthesis (optional)
+
+Needs Google Cloud TTS credentials:
+
+```sh
+uv run paraphone $WS import tts-credentials /path/to/creds.json
+uv run paraphone $WS synth test     # a handful of samples, to check the voices render
+uv run paraphone $WS synth words    # everything (asks for confirmation with a cost estimate)
+```
+
+## The pipeline
+
+```
+init → import → tokenize → phonemize → syllabify → wuggy → filter (words, candidates) → synth
+```
+
+A couple of things worth knowing:
+
+- **phonetic vs orthographic** — `syllabify` / `wuggy` / `filter` take `--phonetic` (default) or
+  `--orthographic`, depending on what the language pack provides.
+- **dict-only** — `phonemize` and `syllabify` drop words the dictionary doesn't cover by default;
+  pass `--fallback` to use espeak / the algorithmic syllabifier instead. Both report how many
+  words were dropped (use `-v` to see which).
+
+## Plugins
+
+Project-specific one-offs stay out of this repo and are installed separately; they register
+themselves when present:
+
+- `paraphone_childlex` — CDI reference import + frequency-match annealing.
+- `paraphone_inftrain` — InfTrain families.
+
+To add your own, expose a command under one of the `paraphone.extras`, `paraphone.import`, or
+`paraphone.filter.*` entry-point groups.
+
+## Workspace layout
+
+```
+<workspace>/
+  config.yml
+  imported/    datasets/  language_pack/  credentials/
+  generated/   tokenized/ phonemized/ syllabified/ wuggy/ candidates/
+               filtered_words/ filtered_candidates/ synth/
+  logs/  stats/
 ```
