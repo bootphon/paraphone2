@@ -1,46 +1,69 @@
 [project]
 name = "paraphone"
-version = "0.1.1"
+version = "2.0beta"
 description = "Non-word generation from words corpus"
 readme = "README.md"
-requires-python = ">=3.9"
-license = {text = "MIT"}
+requires-python = ">=3.12"
+license = { text = "MIT" }
 authors = [
-    {name = "Hadrien Titeux", email = "hadrien.titeux@ens.fr"},
+    { name = "Nicolas Hamilakis", email = "nicolas.hamilakis@ens.psl.eu" },
+    { name = "Hadrien Titeux", email = "hadrien.titeux@ens.psl.eu" },
 ]
 classifiers = [
-        'Development Status :: 3 - Alpha',
-        'License :: OSI Approved :: MIT License',
-        'Intended Audience :: Developers',
-        'Intended Audience :: Science/Research',
+    'Development Status :: 3 - Alpha',
+    'License :: OSI Approved :: MIT License',
+    'Intended Audience :: Developers',
+    'Intended Audience :: Science/Research',
 ]
 
 dependencies = [
-    "pandas",
     "google-cloud-texttospeech",
     "PyYAML",
     "sortedcontainers",
     "phonemizer",
     "Levenshtein",
     "typing-extensions",
-    "cached-property",
     "aiolimiter",
     "tqdm",
-    "wuggy-ng @ git+ssh://git@gitlab.cognitive-ml.fr:1022/nhamilakis_workspaces/forks/wuggy-ng.git@master",
+    "wuggy>=1.1.2",
+    "pyphen>=0.17.2",
+    "nltk>=3.9.2",
+    "joblib>=1.5.3",
+    "torch>=2.11.0",
+    "kaleido",
+    "soundfile>=0.14.0",
+    "numpy>=2.4.1",
+    "polars",
+    "spacy",
+    "pydantic>=2.14.4",
+    "zstandard",
 ]
 
 [project.scripts]
-paraphone = "paraphone.cli.__main__:main"
+paraphone = "paraphone.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.9.27,<0.10.0"]
 build-backend = "uv_build"
 
 [tool.uv.sources]
-wuggy-ng = { workspace = true }
+torch = [
+    { index = "pytorch-cpu", marker = "sys_platform != 'linux'" },
+    { index = "pytorch-cu128", marker = "sys_platform == 'linux'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
 
 [tool.uv.build-backend]
-module-root = ""
+module-root = "src"
 exclude = [
     "docs/",
     "tests/",
@@ -52,4 +75,15 @@ exclude = [
     ".venv/",
 ]
 
+# TODO: add tool.ruff
+# TODO: add tool.mypy
+# TODO: add tool.basedPyright (so its not annoying me)
+# TODO add some pre-commit hooks
 
+[tool.basedpyright]
+venvPath = "."
+venv = ".venv"
+typeCheckingMode = "standard"
+
+[dependency-groups]
+dev = ["ipykernel>=7.4.0", "ipython>=9.19.1"]
