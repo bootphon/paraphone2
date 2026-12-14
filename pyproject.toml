@@ -40,10 +40,10 @@ dependencies = [
 ]
 
 [project.scripts]
-paraphone = "paraphone.cli:main"
+paraphone = "paraphone2.cli:main"
 
 [build-system]
-requires = ["uv_build>=0.9.27,<0.10.0"]
+requires = ["uv_build>=0.9.27,<=0.12.8"]
 build-backend = "uv_build"
 
 [tool.uv.sources]
