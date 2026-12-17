@@ -8,8 +8,6 @@ from paraphone2.core import BaseTask, Workspace, logger
 from paraphone2.pipeline.imports.language import installed_pack
 from paraphone2.pipeline.imports.tasks import DatasetIndexCSV
 
-_SPACY_MODELS: dict[str, str] = {"en": "en_core_web_sm", "fr": "fr_core_news_sm"}
-
 
 class PosMapTask(BaseTask):
     """Tag the corpus with spaCy and write generated/word2pos.json (word -> majority UPOS)."""
@@ -19,22 +17,17 @@ class PosMapTask(BaseTask):
     stats_subpath = Path("pos_map.yaml")
 
     def _resolve_model(self, workspace: Workspace) -> tuple[str, str]:
-        """(model id, source) from the pack's `pos_model`, else the built-in spaCy default."""
+        """(model id, source) from the pack's `pos_model`."""
         pack = installed_pack(workspace)
-        if pack.pos_model_source == "huggingface" and pack.pos_model is not None:
-            # TODO fix resolve model path
-            model_path = "..."
-            return model_path, "huggingface"
-        if pack.pos_model_source == "spacy" and pack.pos_model is not None:
-            return pack.pos_model, pack.pos_model_source
-
-        # No model in language pack, use default for language
-        model = _SPACY_MODELS.get(workspace.lang)
-        if model is None:
+        if pack.pos_model is None:
             raise ValueError(
                 f"no POS model for lang {workspace.lang!r}: set `pos_model` in the language pack"
             )
-        return model, "spacy"
+        if pack.pos_model_source == "huggingface":
+            # TODO fix resolve model path
+            model_path = "..."
+            return model_path, "huggingface"
+        return pack.pos_model, pack.pos_model_source
 
     def _load_model(self, workspace: Workspace) -> "spacy.language.Language":
         model, source = self._resolve_model(workspace)

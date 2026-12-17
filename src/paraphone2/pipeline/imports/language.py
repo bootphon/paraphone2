@@ -88,6 +88,18 @@ class _OrthographicForm(pydantic.BaseModel):
 
 class _SynthConfig(pydantic.BaseModel):
     tts_alphabet: str = "ipa"
+    language_code: str | None = (
+        None  # BCP-47 for Google TTS (e.g. "de-DE"); from the pack
+    )
+    voices: dict[str, list[str]] = pydantic.Field(
+        default_factory=dict
+    )  # tts model -> voice ids
+
+
+class _TokenizerConfig(pydantic.BaseModel):
+    non_letters: str | None = (
+        None  # regex of chars to split raw text on; None → Unicode default
+    )
 
 
 class LanguagePack(pydantic.BaseModel):
@@ -106,6 +118,7 @@ class LanguagePack(pydantic.BaseModel):
     pos_model: str | None = None
     pos_model_source: t.Literal["spacy", "huggingface"] = "spacy"
     synth: _SynthConfig = pydantic.Field(default_factory=_SynthConfig)
+    tokenizer: _TokenizerConfig = pydantic.Field(default_factory=_TokenizerConfig)
     provenance: dict[str, t.Any] = pydantic.Field(default_factory=dict)
 
     @classmethod

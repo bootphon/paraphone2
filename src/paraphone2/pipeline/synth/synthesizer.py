@@ -99,10 +99,11 @@ class GoogleSpeakSynthesizer:
     NUMBER_RETRIES = 4
     RETRY_WAIT_TIME = 10.0
 
-    def __init__(self, lang: str, voice_id: str, credentials_path: Path):
-        self.lang = "en-US" if lang == "en" else "fr-FR"
+    def __init__(self, language_code: str, voice_id: str, credentials_path: Path):
+        self.lang = language_code
         self.credentials_file = credentials_path
         self.voice_id = voice_id
+        self.credentials_file = credentials_path
         self.voice = texttospeech.VoiceSelectionParams(
             language_code=self.lang,
             name=self.voice_id,

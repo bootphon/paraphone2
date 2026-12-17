@@ -15,9 +15,8 @@ class WorkspaceInitCommand(BaseCommand):
             "-l",
             "--lang",
             type=str,
-            default="fr",
-            choices=["en", "fr"],
-            help="Language for the fake-words generation project",
+            required=True,
+            help="Language code this workspace will use (e.g. en, fr, de)",
         )
 
     @classmethod

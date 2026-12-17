@@ -27,7 +27,7 @@ class WorkspaceInitTask(BaseTask):
         "generated/filtered_words/",
     ]
 
-    def __init__(self, language: str = "fr") -> None:
+    def __init__(self, language: str) -> None:
         super().__init__()
         self.lang = language
 

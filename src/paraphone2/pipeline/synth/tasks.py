@@ -11,6 +11,7 @@ from tqdm.asyncio import tqdm as async_tqdm
 from paraphone2.core import BaseTask, Workspace, WorkspaceCSV
 from paraphone2.core.utils import logger
 from paraphone2.pipeline.filter.base import last_step, step_path
+from paraphone2.pipeline.imports.language import UnsupportedError, installed_pack
 
 from .synthesizer import (
     TTS_MODEL_TYPE,
@@ -156,9 +157,15 @@ class SynthWordsTask(_SynthWordsBase):
         df = WordsForSynthCSV(workspace.synth / "words.csv").to_polars()
         phonetic_forms: list[str] = df["phonetic"].to_list()
 
-        lang = lang = workspace.lang
+        pack = installed_pack(workspace)
+        language_code = pack.synth.language_code
+        voice_ids = pack.synth.voices.get(self.model)
+        if not language_code or not voice_ids:
+            raise UnsupportedError(
+                f"the {workspace.lang!r} pack has no TTS voices for model {self.model!r}; "
+                f"add synth.language_code + synth.voices to the pack (see paraphone_languages / PL13)"
+            )
         credentials_path = workspace.credentials / "credentials.json"
-        voice_ids = VOICES[self.model][lang]
 
         ssml_len = len(GoogleSpeakSynthesizer.SSML_TEMPLATE.format(phonemes=""))
         total_chars = ssml_len + sum(len(p) for p in phonetic_forms)
@@ -181,7 +188,12 @@ class SynthWordsTask(_SynthWordsBase):
 
         async def _run() -> None:
             for voice_id in voice_ids:
-                synth = ConfigurableSynthesizer(lang, voice_id, credentials_path, ext)  # pyright: ignore[reportArgumentType]
+                synth = ConfigurableSynthesizer(
+                    language_code,
+                    voice_id,
+                    credentials_path,
+                    ext,  # pyright: ignore[reportArgumentType]
+                )
                 voice_folder = audio_root / voice_id
                 remaining = [
                     p
@@ -236,11 +248,15 @@ class TestSynthWordsTask(_SynthWordsBase):
         rng = random.Random()
         sample = rng.sample(phonetic_forms, min(5, len(phonetic_forms)))
 
-        lang = lang = workspace.lang
+        pack = installed_pack(workspace)
+        language_code = pack.synth.language_code
+        if not language_code or not pack.synth.voices:
+            raise UnsupportedError(
+                f"the {workspace.lang!r} pack has no TTS voices; add synth.language_code + "
+                f"synth.voices to the pack (see paraphone_languages / PL13)"
+            )
         credentials_path = workspace.credentials / "credentials.json"
-        voice_ids = []
-        for model in VOICES.keys():
-            voice_ids.append(rng.choice(VOICES[model][lang]))
+        voice_ids = [rng.choice(v) for v in pack.synth.voices.values()]
 
         logger.info(
             f"Synthesizing {len(sample)} test forms with {len(voice_ids)} different voices"
@@ -251,7 +267,12 @@ class TestSynthWordsTask(_SynthWordsBase):
 
         async def _run() -> None:
             for voice_id in voice_ids:
-                synth = ConfigurableSynthesizer(lang, voice_id, credentials_path, ext)  # pyright: ignore[reportArgumentType]
+                synth = ConfigurableSynthesizer(
+                    language_code,
+                    voice_id,
+                    credentials_path,
+                    ext,  # pyright: ignore[reportArgumentType]
+                )
                 to_generate = list(sample)
                 logger.info(f"Synthesizing {len(to_generate)} forms for {voice_id}")
                 await self.run_pho_synth(

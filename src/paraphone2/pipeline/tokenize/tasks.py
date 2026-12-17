@@ -9,7 +9,7 @@ import polars as pl
 
 from paraphone2.core import BaseTask, Workspace, WorkspaceCSV, open_text
 from paraphone2.core.utils import logger
-from paraphone2.pipeline.imports.language import DictionaryCSV
+from paraphone2.pipeline.imports.language import DictionaryCSV, installed_pack
 from paraphone2.pipeline.imports.tasks import DatasetIndexCSV
 
 
@@ -50,10 +50,8 @@ class TokenizeTask(BaseTask):
     requires = ["imported/language_pack/dict.csv", "config.yml"]
     creates = ["generated/tokenized/all.csv", "generated/tokenized/per_text/*.csv"]
 
-    _NON_LETTERS_RE: dict[str, re.Pattern] = {
-        "fr": re.compile(r"[!'(),./0123456789:;?\[\]_«°»]"),
-        "en": re.compile(r"[^a-zA-Z'-]+"),
-    }
+    # Keep letters of any script plus apostrophe/hyphen (clitics, compounds); split on the rest.
+    _DEFAULT_NON_LETTERS_RE: re.Pattern = re.compile(r"[^\w'-]+", re.UNICODE)
 
     def _dictionary_words(self, workspace: Workspace) -> set[str]:
         dict_path = workspace.language_pack / "dict.csv"
@@ -165,9 +163,12 @@ class TokenizeTask(BaseTask):
 
     def run(self, workspace: Workspace) -> None:
         lang = workspace.lang
-        if lang not in self._NON_LETTERS_RE:
-            raise ValueError(f"no tokenization rules for lang {lang!r}")
-        non_letters_re = self._NON_LETTERS_RE[lang]
+        pack = installed_pack(workspace)
+        non_letters_re = (
+            re.compile(pack.tokenizer.non_letters)
+            if pack.tokenizer.non_letters
+            else self._DEFAULT_NON_LETTERS_RE
+        )
 
         datasets = workspace.config.get("datasets", {})
         if not datasets:

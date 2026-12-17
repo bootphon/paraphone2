@@ -60,14 +60,11 @@ class PhonemizerWrapper:
         logging.getLogger("phonemizer").setLevel(logging.CRITICAL)
         self.separator = Separator(phone=" ", word="")
 
-        espeak_lang = _ESPEAK_LANGUAGES.get(workspace.lang)
-        if espeak_lang is None:
-            raise PhonemizeError(
-                f"no espeak phonemization language mapped for {workspace.lang!r}"
-            )
+        espeak_lang = _ESPEAK_LANGUAGES.get(workspace.lang, workspace.lang)
         if not EspeakBackend.is_supported_language(espeak_lang):
             raise PhonemizeError(
-                f"espeak does not support {espeak_lang!r} (for lang {workspace.lang!r})"
+                f"espeak does not support {espeak_lang!r} (for lang {workspace.lang!r}); "
+                f"add it to _ESPEAK_LANGUAGES or use --dict-only"
             )
 
         self.backend = EspeakBackend(
