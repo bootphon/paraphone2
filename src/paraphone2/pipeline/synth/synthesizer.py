@@ -13,50 +13,6 @@ from google.cloud.texttospeech_v1 import SynthesisInput
 
 from paraphone2.core import UnsupportedError, logger
 
-VOICES = {
-    "wavenet": {
-        "fr": [
-            "fr-FR-Wavenet-A",
-            "fr-FR-Wavenet-B",
-            "fr-FR-Wavenet-C",
-            "fr-FR-Wavenet-D",
-        ],
-        "en": [
-            "en-US-Wavenet-A",
-            "en-US-Wavenet-B",
-            "en-US-Wavenet-C",
-            "en-US-Wavenet-F",
-        ],
-    },
-    "neural2": {
-        "fr": [
-            "fr-FR-Neural2-A",
-            "fr-FR-Neural2-B",
-            "fr-FR-Neural2-C",
-            "fr-FR-Neural2-D",
-        ],
-        "en": [
-            "en-US-Neural2-A",
-            "en-US-Neural2-B",
-            "en-US-Neural2-C",
-            "en-US-Neural2-F",
-        ],
-    },
-    "chirp3": {
-        "fr": [
-            "fr-FR-Chirp3-HD-Aoede",  # Female
-            "fr-FR-Chirp3-HD-Kore",  # Female
-            "fr-FR-Chirp3-HD-Achird",  # Male
-            "fr-FR-Chirp3-HD-Algenib",  # Male
-        ],
-        "en": [
-            "en-US-Chirp3-HD-Aoede",  # Female
-            "en-US-Chirp3-HD-Kore",  # Female
-            "en-US-Chirp3-HD-Achird",  # Male
-            "en-US-Chirp3-HD-Algenib",  # Male
-        ],
-    },
-}
 TTS_MODEL_TYPE = t.Literal["wavenet", "neural2", "chirp3"]
 AudioFormat = t.Literal["ogg", "wav", "flac"]
 _WAV_SAMPLE_RATE = 24000

@@ -9,13 +9,13 @@ from aiolimiter import AsyncLimiter
 from tqdm.asyncio import tqdm as async_tqdm
 
 from paraphone2.core import BaseTask, Workspace, WorkspaceCSV
+from paraphone2.core.exceptions import UnsupportedError
 from paraphone2.core.utils import logger
 from paraphone2.pipeline.filter.base import last_step, step_path
-from paraphone2.pipeline.imports.language import UnsupportedError, installed_pack
+from paraphone2.pipeline.imports.language import installed_pack
 
 from .synthesizer import (
     TTS_MODEL_TYPE,
-    VOICES,
     AudioFormat,
     ConfigurableSynthesizer,
     GoogleSpeakSynthesizer,
