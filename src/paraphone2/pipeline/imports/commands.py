@@ -135,12 +135,20 @@ class ImportLanguageCommand(BaseCommand):
             type=Path,
             help="Path to a paraphone_languages compatible pack",
         )
+        parser.add_argument(
+            "--copy",
+            action="store_true",
+            dest="copy_extras",
+            help="hard-copy pack extras into the workspace instead of symlinking",
+        )
 
     @classmethod
     def build_task(
         cls, args: Namespace, workspace: Workspace
     ) -> BaseTask | list[BaseTask]:
-        return ImportLanguageTask(pack_path=args.pack_path)
+        return ImportLanguageTask(
+            pack_path=args.pack_path, copy_extras=args.copy_extras
+        )
 
 
 class ImportCommand(CommandGroup):

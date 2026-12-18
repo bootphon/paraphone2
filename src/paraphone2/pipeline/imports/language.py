@@ -97,6 +97,7 @@ class _SynthConfig(pydantic.BaseModel):
 
 
 class _TokenizerConfig(pydantic.BaseModel):
+    engine: str = "regex"  # "regex" (default) | "mecab" (fugashi)
     non_letters: str | None = (
         None  # regex of chars to split raw text on; None → Unicode default
     )
@@ -119,6 +120,7 @@ class LanguagePack(pydantic.BaseModel):
     pos_model_source: t.Literal["spacy", "huggingface"] = "spacy"
     synth: _SynthConfig = pydantic.Field(default_factory=_SynthConfig)
     tokenizer: _TokenizerConfig = pydantic.Field(default_factory=_TokenizerConfig)
+    extras: dict[str, list[str]] = pydantic.Field(default_factory=dict)
     provenance: dict[str, t.Any] = pydantic.Field(default_factory=dict)
 
     @classmethod
@@ -183,9 +185,10 @@ class ImportLanguageTask(BaseTask):
     requires = ["imported/language_pack/", "config.yml"]
     creates = ["imported/language_pack/dict.csv"]
 
-    def __init__(self, pack_path: Path) -> None:
+    def __init__(self, pack_path: Path, copy_extras: bool = False) -> None:
         super().__init__()
         self.pack_path = pack_path
+        self.copy_extras = copy_extras
 
     def _pack_yaml(self) -> Path:
         yamls = sorted(self.pack_path.glob("*.yaml"))
@@ -213,6 +216,26 @@ class ImportLanguageTask(BaseTask):
         workspace.language_pack.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(dict_path, workspace.language_pack / "dict.csv")
         shutil.copyfile(yaml_path, workspace.language_pack / yaml_path.name)
+
+        shutil.copyfile(dict_path, workspace.language_pack / "dict.csv")
+        shutil.copyfile(yaml_path, workspace.language_pack / yaml_path.name)
+
+        extras_src = self.pack_path / "extras"
+        if extras_src.is_dir():
+            extras_dst = workspace.language_pack / "extras"
+            if extras_dst.is_symlink() or extras_dst.is_file():
+                extras_dst.unlink()
+            elif extras_dst.is_dir():
+                shutil.rmtree(extras_dst)
+            listed = ", ".join(sorted(pack.extras)) or "(none listed)"
+            if self.copy_extras:
+                shutil.copytree(extras_src, extras_dst)
+                logger.info(f"Copied pack extras: {listed}")
+            else:
+                extras_dst.symlink_to(extras_src.resolve(), target_is_directory=True)
+                logger.info(
+                    f"Linked pack extras: {listed} (use --copy for a hard copy)"
+                )
 
         config = dict(workspace.config)
         config["language_pack"] = {

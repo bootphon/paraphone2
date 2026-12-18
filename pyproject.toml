@@ -37,6 +37,7 @@ dependencies = [
     "spacy",
     "pydantic>=2.14.4",
     "zstandard",
+    "fugashi>=1.5.2",
 ]
 
 [project.scripts]
