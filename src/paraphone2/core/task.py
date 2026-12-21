@@ -27,13 +27,10 @@ class BaseTask(abc.ABC):
         Raises:
             FileNotFoundError: if a required file (or glob) is missing.
         """
+        context = {**self._input_context, **self._output_context}
         for path_template in self.requires:
             if "*" in path_template:
-                found = list(
-                    workspace.root_path.glob(
-                        path_template.format(**self._input_context)
-                    )
-                )
+                found = list(workspace.root_path.glob(path_template.format(**context)))
                 if not found:
                     raise FileNotFoundError(
                         f"Found no files for pattern {path_template}"
@@ -41,9 +38,7 @@ class BaseTask(abc.ABC):
                 for file_path in found:
                     logger.debug(f"Found required file {file_path}")
             else:
-                file_path = workspace.root_path / Path(
-                    path_template.format(**self._output_context)
-                )
+                file_path = workspace.root_path / Path(path_template.format(**context))
                 if not file_path.exists():
                     raise FileNotFoundError(f"Requirement file {file_path} not found.")
                 logger.debug(f"Found required file {file_path}")

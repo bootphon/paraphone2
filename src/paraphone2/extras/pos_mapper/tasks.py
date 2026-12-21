@@ -7,6 +7,7 @@ import spacy
 from paraphone2.core import BaseTask, Workspace, logger
 from paraphone2.pipeline.imports.language import installed_pack
 from paraphone2.pipeline.imports.tasks import DatasetIndexCSV
+from paraphone2.pipeline.tokenize.tasks import iter_jsonl_texts
 
 
 class PosMapTask(BaseTask):
@@ -44,13 +45,28 @@ class PosMapTask(BaseTask):
             ) from err
 
     def _corpus_lines(self, workspace: Workspace) -> "collections.abc.Iterator[str]":
+        """Non-empty lines of every text dataset: `corpus` files and `jsonl` records.
+
+        Raises:
+            FileNotFoundError: if no dataset carries text (only `words` datasets).
+        """
         datasets = workspace.config.get("datasets", {})
-        corpora = [name for name, e in datasets.items() if e.get("type") == "corpus"]
-        if not corpora:
+        texts = {
+            name: e
+            for name, e in datasets.items()
+            if e.get("type") in ("corpus", "jsonl")
+        }
+        if not texts:
             raise FileNotFoundError(
-                "pos-map needs a corpus (raw text) dataset; words datasets carry no text"
+                "pos-map needs a corpus or jsonl (text) dataset; words datasets carry no text"
             )
-        for name in corpora:
+        for name, entry in texts.items():
+            if entry["type"] == "jsonl":
+                for _record_id, text in iter_jsonl_texts(workspace, name, entry):
+                    for line in text.splitlines():
+                        if line.strip():
+                            yield line
+                continue
             index = DatasetIndexCSV(workspace.imported_datasets / name / "index.csv")
             for _file_id, rel_path in index:
                 text_path = workspace.root_path / rel_path

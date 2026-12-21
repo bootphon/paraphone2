@@ -33,7 +33,10 @@ class PhonemeScorePhoneticWordFilter(WordPhoneticFilterTask):
             .map_elements(score, return_dtype=pl.Float64)
             .alias("_score")
         )
-        # drop-lowest keeps the highest-scoring rows; drop-highest keeps the lowest-scoring rows
+        # drop-lowest keeps the highest-scoring rows; drop-highest keeps the lowest-scoring rows;
+        # ties are cut in word order, so the result is reproducible
         return (
-            scored.sort("_score", descending=self.drop_lowest).head(keep).drop("_score")
+            scored.sort(["_score", "word"], descending=[self.drop_lowest, False])
+            .head(keep)
+            .drop("_score")
         )

@@ -95,10 +95,18 @@ class _NgramSelectionMixin(FilterTask):
             self._distance(scored, row[self._real_col], row[self._fake_col])
             for row in df.iter_rows(named=True)
         ]
+        scored_df = df.with_columns(pl.Series("_dist", distances, dtype=pl.Float64))
+        # fakes that can't be scored (distance inf) can't be ranked: never select them
+        n_unscorable = scored_df.filter(pl.col("_dist").is_infinite()).height
+        if n_unscorable:
+            logger.warning(
+                f"[{self.form}/ngram] {n_unscorable} candidates can't be scored; left out"
+            )
         ranked = (
-            df.with_columns(pl.Series("_dist", distances, dtype=pl.Float64))
-            .filter(pl.col("_dist").is_not_null())
-            .sort("_dist")
+            scored_df.filter(
+                pl.col("_dist").is_not_null() & pl.col("_dist").is_finite()
+            )
+            .sort(["_dist", self._fake_col], maintain_order=True)
             .group_by("word", maintain_order=True)
             .head(self.num)
         )

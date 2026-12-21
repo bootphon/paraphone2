@@ -30,9 +30,12 @@ class _FrequencyMixin:
             .replace_strict(word_freq, default=0, return_dtype=pl.Int64)
             .alias("_freq")
         )
-        # drop-lowest keeps the highest-count rows; drop-highest keeps the lowest-count rows
+        # drop-lowest keeps the highest-count rows; drop-highest keeps the lowest-count rows;
+        # ties are cut in word order, so the result is reproducible
         return (
-            scored.sort("_freq", descending=self.drop_lowest).head(keep).drop("_freq")
+            scored.sort(["_freq", "word"], descending=[self.drop_lowest, False])
+            .head(keep)
+            .drop("_freq")
         )
 
 
