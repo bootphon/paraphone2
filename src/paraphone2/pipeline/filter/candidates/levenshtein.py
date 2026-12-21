@@ -60,7 +60,8 @@ class LevenshteinOrthographicFilter(OrthographicFilterTask):
 
     def get_expression(self, workspace: Workspace, df: pl.DataFrame) -> pl.Expr:
         return pl.struct("word", "fake_word").map_elements(
-            lambda row: Levenshtein.distance(row["word"], row["fake_word"])
-            <= self.max_distance,
+            lambda row: (
+                Levenshtein.distance(row["word"], row["fake_word"]) <= self.max_distance
+            ),
             return_dtype=pl.Boolean,
         )

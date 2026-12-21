@@ -76,10 +76,13 @@ exclude = [
     ".venv/",
 ]
 
-# TODO: add tool.ruff
+# TODO: add tool.ruff (linting)
 # TODO: add tool.mypy
 # TODO: add tool.basedPyright (so its not annoying me)
 # TODO add some pre-commit hooks
+
+[tool.ruff]
+line-length = 88
 
 [tool.basedpyright]
 venvPath = "."
