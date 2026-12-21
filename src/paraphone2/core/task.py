@@ -90,6 +90,34 @@ class BaseTask(abc.ABC):
                 return False
         return True
 
+    def _resolve_paths(self, workspace: Workspace, templates: list[str]) -> list[Path]:
+        """Existing paths for `templates` (globs expanded), formatted with the task's contexts."""
+        context = {**self._input_context, **self._output_context}
+        paths: list[Path] = []
+        for path_template in templates:
+            resolved = path_template.format(**context)
+            if "*" in resolved:
+                paths.extend(workspace.root_path.glob(resolved))
+            elif (workspace.root_path / resolved).exists():
+                paths.append(workspace.root_path / resolved)
+        return paths
+
+    def stale_outputs(self, workspace: Workspace) -> tuple[Path, Path] | None:
+        """(newest input, oldest output) if an input is newer than an output, else None.
+
+        Compares modification times of the declared `requires` and `creates` paths only: inputs a
+        task reads without declaring them, and changed arguments, are not detected.
+        """
+        inputs = self._resolve_paths(workspace, self.requires)
+        outputs = self._resolve_paths(workspace, self.creates)
+        if not inputs or not outputs:
+            return None
+        newest_input = max(inputs, key=lambda p: p.stat().st_mtime)
+        oldest_output = min(outputs, key=lambda p: p.stat().st_mtime)
+        if newest_input.stat().st_mtime > oldest_output.stat().st_mtime:
+            return newest_input, oldest_output
+        return None
+
     def write_stats(self, workspace: Workspace) -> None:
         if self.stats_subpath is None:
             return

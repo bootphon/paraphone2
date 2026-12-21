@@ -33,6 +33,15 @@ class BaseCommand:
         cls, task: BaseTask, workspace: Workspace, force: bool = False
     ) -> None:
         if not force and task.outputs_exist(workspace):
+            stale = task.stale_outputs(workspace)
+            if stale is not None:
+                newest_input, oldest_output = stale
+                logger.warning(
+                    f"{task.__class__.__name__}: skipped, but its output {oldest_output} is "
+                    f"older than its input {newest_input}; it may be stale "
+                    f"(use --force to re-create it)."
+                )
+                return
             logger.info(
                 f"{task.__class__.__name__}: output files already exist; "
                 f"skipping (use --force to re-create them)."
