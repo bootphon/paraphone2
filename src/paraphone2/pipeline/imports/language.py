@@ -86,7 +86,7 @@ class _OrthographicForm(pydantic.BaseModel):
     wuggy: _WuggyFormConfig = pydantic.Field(default_factory=_WuggyFormConfig)
 
 
-class _SynthConfig(pydantic.BaseModel):
+class SynthConfig(pydantic.BaseModel):
     tts_alphabet: str = "ipa"
     language_code: str | None = None
     voices: dict[str, list[str]] = pydantic.Field(default_factory=dict)
@@ -116,7 +116,7 @@ class LanguagePack(pydantic.BaseModel):
     no_pos: bool = False
     pos_model: str | None = None
     pos_model_source: t.Literal["spacy", "huggingface"] = "spacy"
-    synth: _SynthConfig = pydantic.Field(default_factory=_SynthConfig)
+    synth: SynthConfig = pydantic.Field(default_factory=SynthConfig)
     tokenizer: _TokenizerConfig = pydantic.Field(default_factory=_TokenizerConfig)
     extras: dict[str, list[str]] = pydantic.Field(default_factory=dict)
     provenance: dict[str, t.Any] = pydantic.Field(default_factory=dict)

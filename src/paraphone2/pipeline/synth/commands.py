@@ -61,12 +61,21 @@ class SynthTestCommand(BaseCommand):
         parser.add_argument(
             "--step", type=int, default=None, help="filter step to read (default: last)"
         )
+        parser.add_argument(
+            "--format",
+            choices=["ogg", "wav", "flac"],
+            default="flac",
+            dest="audio_format",
+        )
 
     @classmethod
     def build_task(cls, args: Namespace, workspace: Workspace) -> list[BaseTask]:
         return [
             TestSynthWordsTask(
-                number_of_words=args.number_of_words, step=args.step, model=args.model
+                number_of_words=args.number_of_words,
+                step=args.step,
+                model=args.model,
+                audio_format=args.audio_format,
             )
         ]
 
