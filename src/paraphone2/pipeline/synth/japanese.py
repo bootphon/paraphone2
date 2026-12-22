@@ -51,7 +51,7 @@ _CODA_KANA = {"N": "ン", "Q": "ッ", "": ""}
 
 
 class UnconvertibleError(ValueError):
-    """A phoneme sequence that can't be mapped back to katakana."""
+    """A phone sequence that can't be written in the TTS alphabet (katakana or IPA)."""
 
 
 def phonemes_to_katakana(phonemes: list[str]) -> str:
@@ -91,8 +91,3 @@ def phonemes_to_katakana(phonemes: list[str]) -> str:
             out.append("ー")
         out.append(_CODA_KANA[coda])
     return "".join(out)
-
-
-def yomigana(katakana: str) -> str:
-    """Google TTS YOMIGANA string. `^` starts the pitch phrase; no `!` = flat (v1, no accent)."""
-    return "^" + katakana
