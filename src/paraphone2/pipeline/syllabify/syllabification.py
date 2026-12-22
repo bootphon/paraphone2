@@ -17,7 +17,7 @@ directory `wordseg/data/syllabification`.
 
 import typing as t
 
-from paraphone2.core.utils import null_logger
+from paraphone2.core.utils import fmt_syllabic, null_logger
 
 from .separator import Separator
 
@@ -109,6 +109,20 @@ class Syllabifier:
             else:
                 output = syllabified + self.word_sep + output
         return output
+
+    def syllabify_word(self, word: str) -> str:
+        """Syllabify a single phonemized word into the pipeline format "a b-k t".
+
+        Raises:
+            UnknownSymbolError / NoVowelError / NoOnsetError: on an un-syllabifiable word.
+        """
+        syllables: list[list[str]] = [[]]
+        for token in self._syllabify_word(word, strip=True):
+            if token == self.syll_sep:
+                syllables.append([])
+            else:
+                syllables[-1].append(token)
+        return fmt_syllabic(syllables)
 
     def _syllabify_word(self, word: str, strip: bool) -> list[str]:
         """Return a single word as a list of phones/boundary tokens with syllable boundaries added.

@@ -215,9 +215,6 @@ class ImportLanguageTask(BaseTask):
         shutil.copyfile(dict_path, workspace.language_pack / "dict.csv")
         shutil.copyfile(yaml_path, workspace.language_pack / yaml_path.name)
 
-        shutil.copyfile(dict_path, workspace.language_pack / "dict.csv")
-        shutil.copyfile(yaml_path, workspace.language_pack / yaml_path.name)
-
         extras_src = self.pack_path / "extras"
         if extras_src.is_dir():
             extras_dst = workspace.language_pack / "extras"

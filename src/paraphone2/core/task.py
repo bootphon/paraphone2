@@ -27,13 +27,10 @@ class BaseTask(abc.ABC):
         Raises:
             FileNotFoundError: if a required file (or glob) is missing.
         """
+        context = {**self._input_context, **self._output_context}
         for path_template in self.requires:
             if "*" in path_template:
-                found = list(
-                    workspace.root_path.glob(
-                        path_template.format(**self._input_context)
-                    )
-                )
+                found = list(workspace.root_path.glob(path_template.format(**context)))
                 if not found:
                     raise FileNotFoundError(
                         f"Found no files for pattern {path_template}"
@@ -41,9 +38,7 @@ class BaseTask(abc.ABC):
                 for file_path in found:
                     logger.debug(f"Found required file {file_path}")
             else:
-                file_path = workspace.root_path / Path(
-                    path_template.format(**self._output_context)
-                )
+                file_path = workspace.root_path / Path(path_template.format(**context))
                 if not file_path.exists():
                     raise FileNotFoundError(f"Requirement file {file_path} not found.")
                 logger.debug(f"Found required file {file_path}")
@@ -89,6 +84,34 @@ class BaseTask(abc.ABC):
             elif not (workspace.root_path / Path(resolved)).exists():
                 return False
         return True
+
+    def _resolve_paths(self, workspace: Workspace, templates: list[str]) -> list[Path]:
+        """Existing paths for `templates` (globs expanded), formatted with the task's contexts."""
+        context = {**self._input_context, **self._output_context}
+        paths: list[Path] = []
+        for path_template in templates:
+            resolved = path_template.format(**context)
+            if "*" in resolved:
+                paths.extend(workspace.root_path.glob(resolved))
+            elif (workspace.root_path / resolved).exists():
+                paths.append(workspace.root_path / resolved)
+        return paths
+
+    def stale_outputs(self, workspace: Workspace) -> tuple[Path, Path] | None:
+        """(newest input, oldest output) if an input is newer than an output, else None.
+
+        Compares modification times of the declared `requires` and `creates` paths only: inputs a
+        task reads without declaring them, and changed arguments, are not detected.
+        """
+        inputs = self._resolve_paths(workspace, self.requires)
+        outputs = self._resolve_paths(workspace, self.creates)
+        if not inputs or not outputs:
+            return None
+        newest_input = max(inputs, key=lambda p: p.stat().st_mtime)
+        oldest_output = min(outputs, key=lambda p: p.stat().st_mtime)
+        if newest_input.stat().st_mtime > oldest_output.stat().st_mtime:
+            return newest_input, oldest_output
+        return None
 
     def write_stats(self, workspace: Workspace) -> None:
         if self.stats_subpath is None:

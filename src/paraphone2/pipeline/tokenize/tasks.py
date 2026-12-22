@@ -79,6 +79,26 @@ class _MecabWordExtractor:
         return out
 
 
+def iter_jsonl_texts(
+    workspace: Workspace, name: str, entry: dict
+) -> t.Iterator[tuple[str, str]]:
+    """(record id, text) for each record of the `jsonl` dataset `name`; id is "" when missing.
+
+    Field names come from the dataset entry in config.yml (`text_field`, default "transcript";
+    `id_field`, default "fileid").
+    """
+    text_field = entry.get("text_field") or "transcript"
+    id_field = entry.get("id_field") or "fileid"
+    path = workspace.imported_datasets / name / entry["file"]
+    with open_text(path) as handle:
+        for raw in handle:
+            raw = raw.strip()
+            if not raw:
+                continue
+            record = json.loads(raw)
+            yield str(record.get(id_field) or ""), record.get(text_field, "")
+
+
 class TokenizedWordsCSV(WorkspaceCSV):
     """The canonical tokenized output: word -> count. Consumed by phonemize (09) / wuggy."""
 
@@ -111,10 +131,10 @@ class TokenizedWordsCSV(WorkspaceCSV):
 
 
 class TokenizeTask(BaseTask):
-    """Tokenize every registered dataset into generated/tokenized/{all.csv, per_text/*.csv}."""
+    """Tokenize every registered dataset into generated/tokenized/{all.csv, per_text/<dataset>/*.csv}."""
 
     requires = ["imported/language_pack/dict.csv", "config.yml"]
-    creates = ["generated/tokenized/all.csv", "generated/tokenized/per_text/*.csv"]
+    creates = ["generated/tokenized/all.csv", "generated/tokenized/per_text/*/*.csv"]
 
     # Keep letters of any script plus apostrophe/hyphen (clitics, compounds); split on the rest.
     _DEFAULT_NON_LETTERS_RE: re.Pattern = re.compile(r"[^\w'-]+", re.UNICODE)
@@ -186,21 +206,18 @@ class TokenizeTask(BaseTask):
         all_words: TokenizedWordsCSV,
         per_text_dir: Path,
     ) -> None:
-        text_field = entry.get("text_field") or "transcript"
-        id_field = entry.get("id_field") or "fileid"
-        path = workspace.imported_datasets / name / entry["file"]
-        with open_text(path) as handle:
-            for raw in handle:
-                raw = raw.strip()
-                if not raw:
-                    continue
-                record = json.loads(raw)
-                file_id = str(record.get(id_field) or "")
-                per_text = TokenizedWordsCSV(per_text_dir / f"{file_id or name}.csv")
-                self._tokenize_text(
-                    record.get(text_field, ""), extractor, per_text, all_words
-                )
-                per_text.write_entries()
+        """Per-text counts go to `per_text/<dataset>/<record id>.csv`, accumulated over records that
+        share an id; records without an id go together into `per_text/<dataset>/_no_id.csv`."""
+        dataset_dir = per_text_dir / name
+        dataset_dir.mkdir(parents=True, exist_ok=True)
+        per_text: dict[str, TokenizedWordsCSV] = {}
+        for file_id, text in iter_jsonl_texts(workspace, name, entry):
+            key = file_id or "_no_id"
+            if key not in per_text:
+                per_text[key] = TokenizedWordsCSV(dataset_dir / f"{key}.csv")
+            self._tokenize_text(text, extractor, per_text[key], all_words)
+        for counts in per_text.values():
+            counts.write_entries()
 
     def _tokenize_corpus(
         self,
@@ -211,9 +228,11 @@ class TokenizeTask(BaseTask):
         per_text_dir: Path,
     ) -> None:
         index = DatasetIndexCSV(workspace.imported_datasets / name / "index.csv")
+        dataset_dir = per_text_dir / name  # file ids are only unique within a dataset
+        dataset_dir.mkdir(parents=True, exist_ok=True)
         for file_id, rel_path in index:
             text_path = workspace.root_path / rel_path
-            per_text = TokenizedWordsCSV(per_text_dir / f"{file_id}.csv")
+            per_text = TokenizedWordsCSV(dataset_dir / f"{file_id}.csv")
             try:
                 self._tokenize_file(text_path, extractor, per_text, all_words)
             except FileNotFoundError:

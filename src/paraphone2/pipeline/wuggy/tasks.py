@@ -8,7 +8,12 @@ from joblib import Parallel, delayed
 from nltk.tokenize import SyllableTokenizer
 
 from paraphone2.core import BaseTask, Workspace, WorkspaceCSV, WuggyForm
-from paraphone2.core.utils import fmt_syllabic, logger
+from paraphone2.core.utils import (
+    check_syllabic,
+    fmt_syllabic,
+    logger,
+    syllabic_to_phonetic,
+)
 from paraphone2.pipeline.filter.words.base import word_list_path
 from paraphone2.pipeline.imports.language import (
     DictionaryCSV,
@@ -205,7 +210,7 @@ class WuggyPrepareTask(BaseTask):
         self.stats_subpath = Path(f"wuggy_prepare_{form}.yaml")
 
     def _key(self, word: str, segmental: str) -> str:
-        return word if self.form == "orthographic" else segmental.replace("-", " ")
+        return word if self.form == "orthographic" else syllabic_to_phonetic(segmental)
 
     def run(self, workspace: Workspace) -> None:
         workspace.wuggy.mkdir(parents=True, exist_ok=True)
@@ -236,6 +241,8 @@ class WuggyPrepareTask(BaseTask):
         segmental_by_key: dict[str, str] = {}
         frequency_by_key: dict[str, float] = {}
         for word, segmental in segmental_by_word.items():
+            if self.form == "phonetic":
+                check_syllabic(segmental)
             key = self._key(word, segmental)
             segmental_by_key.setdefault(key, segmental)
             frequency_by_key[key] = frequency_by_key.get(key, 0.0) + frequencies.get(
@@ -305,9 +312,7 @@ class WuggyPrepareTask(BaseTask):
                 form = ready
             else:
                 try:
-                    form = syllabifier.syllabify(
-                        " ".join(phonemes), strip=True
-                    ).replace("/", "-")
+                    form = syllabifier.syllabify_word(" ".join(phonemes))
                 except RuntimeError:
                     self.stats["dropped"] += 1
                     continue
@@ -400,7 +405,7 @@ class WuggyGenerationTask(BaseTask):
                             {
                                 "word": word,
                                 "phonetic": key,
-                                "fake_phonetic": fake_syllabic.replace("-", " "),
+                                "fake_phonetic": syllabic_to_phonetic(fake_syllabic),
                                 "fake_syllabic": fake_syllabic,
                             }
                         )

@@ -6,7 +6,13 @@ import tqdm
 from nltk.tokenize import SyllableTokenizer
 
 from paraphone2.core import BaseTask, Workspace, WorkspaceCSV
-from paraphone2.core.utils import Phoneme, Syllable, logger, parse_syllabic
+from paraphone2.core.utils import (
+    Phoneme,
+    Syllable,
+    check_syllabic,
+    logger,
+    parse_syllabic,
+)
 from paraphone2.pipeline.imports.language import (
     DictionaryCSV,
     installed_pack,
@@ -137,15 +143,17 @@ class PhoneticSyllabifyTask(BaseTask):
                     continue
                 else:
                     try:
-                        syllabic = syllabifier.syllabify(
-                            phonetic_form, strip=True
-                        ).replace("/", "-")
+                        syllabic = syllabifier.syllabify_word(phonetic_form)
                     except RuntimeError as err:
                         logger.debug(f"couldn't syllabify {phonetic_form}: {err}")
                         self.stats[err.__class__.__name__] += 1
                         continue
                 writer.writerow(
-                    {"word": word, "phonetic": phonetic_form, "syllabic": syllabic}
+                    {
+                        "word": word,
+                        "phonetic": phonetic_form,
+                        "syllabic": check_syllabic(syllabic),
+                    }
                 )
                 count += 1
         logger.info(

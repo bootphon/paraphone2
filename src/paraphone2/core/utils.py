@@ -91,6 +91,29 @@ def parse_syllabic(syllabic_form: str) -> list[Syllable]:
     return [syllable.split(" ") for syllable in syllabic_form.split("-")]
 
 
+def check_syllabic(syllabic_form: str) -> str:
+    """Return `syllabic_form` unchanged if it is canonical "a b-k t", else raise.
+
+    Raises:
+        ValueError: on empty syllables/phonemes, runs of spaces or spaces around "-".
+    """
+    if (
+        not syllabic_form
+        or "  " in syllabic_form
+        or " -" in syllabic_form
+        or "- " in syllabic_form
+        or syllabic_form != syllabic_form.strip()
+        or any(not syllable for syllable in syllabic_form.split("-"))
+    ):
+        raise ValueError(f"Malformed syllabic form: {syllabic_form!r}")
+    return syllabic_form
+
+
+def syllabic_to_phonetic(syllabic_form: str) -> str:
+    """Drop syllable boundaries: "a b-k t" -> "a b k t"."""
+    return syllabic_form.replace("-", " ")
+
+
 def fmt_syllabic(syllables: list[Syllable]) -> str:
     """Inverse of `parse_syllabic`: join phoneme lists back into an "a b-k t" string."""
     return "-".join(" ".join(pho) for pho in syllables)
