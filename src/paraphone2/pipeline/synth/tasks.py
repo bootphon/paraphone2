@@ -105,7 +105,7 @@ class _SynthWordsBase(BaseTask):
         folder: Path,
         name_prepends: str = "",
     ) -> None:
-        tasks = [self._limited(synth.synth_phonemes(f.split(" "))) for f in forms]
+        tasks = [self._limited(synth.synth_form(f.split(" "))) for f in forms]
         for audio_bytes, phonemes in await async_tqdm.gather(*tasks):
             if audio_bytes is None:
                 self.record_error(
@@ -159,6 +159,7 @@ class SynthWordsTask(_SynthWordsBase):
 
         pack = installed_pack(workspace)
         language_code = pack.synth.language_code
+        tts_alphabet = pack.synth.tts_alphabet
         voice_ids = pack.synth.voices.get(self.model)
         if not language_code or not voice_ids:
             raise UnsupportedError(
@@ -193,6 +194,7 @@ class SynthWordsTask(_SynthWordsBase):
                     voice_id,
                     credentials_path,
                     ext,  # pyright: ignore[reportArgumentType]
+                    tts_alphabet=tts_alphabet,
                 )
                 voice_folder = audio_root / voice_id
                 remaining = [
@@ -213,18 +215,28 @@ class SynthWordsTask(_SynthWordsBase):
 
 
 class TestSynthWordsTask(_SynthWordsBase):
-    """Synthesize a random subsample from synth/words.csv to validate the TTS API."""
+    """Synthesise a sample of words + their non-words, with every configured voice, to validate TTS."""
 
-    requires = ["imported/credentials/credentials.json", "generated/synth/words.csv"]
+    requires = [
+        "imported/credentials/credentials.json",
+        "generated/filtered_candidates/phonetic/candidates_0.csv",
+    ]
     creates = ["generated/synth/tests/*.{ext}"]
 
-    def __init__(self, audio_format: AudioFormat = "flac") -> None:
+    def __init__(
+        self,
+        number_of_words: int = 5,
+        step: int | None = None,
+        audio_format: AudioFormat = "flac",
+    ) -> None:
         super().__init__()
+        self.number_of_words = number_of_words
+        self.step = step
         self.audio_format = audio_format
         self._output_context = {"ext": audio_format}
 
     def outputs_exist(self, workspace: Workspace) -> bool:
-        """Incremental skip is handled per-voice in run(); don't pre-skip the task"""
+        """Always re-run the test sample; don't pre-skip on the glob."""
         return False
 
     def store_output(
@@ -242,24 +254,41 @@ class TestSynthWordsTask(_SynthWordsBase):
         write_audio(audio_bytes, path, self.audio_format)  # pyright: ignore[reportArgumentType]
 
     def run(self, workspace: Workspace) -> None:
-        df = WordsForSynthCSV(workspace.synth / "words.csv").to_polars()
-        phonetic_forms: list[str] = df["phonetic"].to_list()
-
-        rng = random.Random()
-        sample = rng.sample(phonetic_forms, min(5, len(phonetic_forms)))
-
         pack = installed_pack(workspace)
         language_code = pack.synth.language_code
+        tts_alphabet = pack.synth.tts_alphabet
         if not language_code or not pack.synth.voices:
             raise UnsupportedError(
                 f"the {workspace.lang!r} pack has no TTS voices; add synth.language_code + "
                 f"synth.voices to the pack (see paraphone_languages / PL13)"
             )
+        # every voice across every model (not one per model)
+        voice_ids = [v for voices in pack.synth.voices.values() for v in voices]
         credentials_path = workspace.credentials / "credentials.json"
-        voice_ids = [rng.choice(v) for v in pack.synth.voices.values()]
+
+        filtered_dir = workspace.filtered_candidates_dir("phonetic")
+        src = (
+            step_path(filtered_dir, self.step)
+            if self.step is not None
+            else last_step(filtered_dir)[0]
+        )
+        df = pl.read_csv(
+            src, separator="\t", columns=["word", "phonetic", "fake_phonetic"]
+        )
+
+        rng = random.Random()
+        words = df["word"].unique().to_list()
+        sampled = rng.sample(words, min(self.number_of_words, len(words)))
+        real_forms: list[str] = []
+        fake_forms: list[str] = []
+        for word in sampled:
+            rows = df.filter(pl.col("word") == word)
+            real_forms.append(rows["phonetic"][0])
+            fake_forms.append(rng.choice(rows["fake_phonetic"].drop_nulls().to_list()))
 
         logger.info(
-            f"Synthesizing {len(sample)} test forms with {len(voice_ids)} different voices"
+            f"Synthesizing {len(real_forms)} words + {len(fake_forms)} non-words "
+            f"with {len(voice_ids)} voices"
         )
         tests_folder = workspace.synth / "tests"
         tests_folder.mkdir(parents=True, exist_ok=True)
@@ -272,15 +301,21 @@ class TestSynthWordsTask(_SynthWordsBase):
                     voice_id,
                     credentials_path,
                     ext,  # pyright: ignore[reportArgumentType]
+                    tts_alphabet=tts_alphabet,
                 )
-                to_generate = list(sample)
-                logger.info(f"Synthesizing {len(to_generate)} forms for {voice_id}")
                 await self.run_pho_synth(
                     workspace,
-                    to_generate,
+                    real_forms,
                     synth,
                     tests_folder,
-                    name_prepends=f"{voice_id}_",
+                    name_prepends=f"{voice_id}_word_",
+                )
+                await self.run_pho_synth(
+                    workspace,
+                    fake_forms,
+                    synth,
+                    tests_folder,
+                    name_prepends=f"{voice_id}_nonword_",
                 )
 
         asyncio.run(_run())

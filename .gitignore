@@ -27,6 +27,7 @@ env/
 .env
 .env.*
 !.env.example
+oberon.env
 
 # ── uv ──────────────────────────────────────────────────────────────────────
 # uv.lock is committed on purpose; only ignore uv's local cache if present.

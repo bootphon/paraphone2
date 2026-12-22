@@ -39,17 +39,27 @@ class SynthWordsCommand(BaseCommand):
 
 class SynthTestCommand(BaseCommand):
     COMMAND = "test"
-    DESCRIPTION = "Synthesise a random subsample to validate the TTS API"
+    DESCRIPTION = "Synthesise a sample of words + their non-words, across all voices, to validate TTS"
 
     @classmethod
     def init_parser(cls, parser: ArgumentParser) -> None:
+        parser.add_argument(
+            "-n",
+            "--number-of-words",
+            type=int,
+            default=5,
+            dest="number_of_words",
+            help="number of words to sample; each is synthesised with a non-word (default: 5)",
+        )
         parser.add_argument(
             "--step", type=int, default=None, help="filter step to read (default: last)"
         )
 
     @classmethod
     def build_task(cls, args: Namespace, workspace: Workspace) -> list[BaseTask]:
-        return [GatherSynthWordsTask(step=args.step), TestSynthWordsTask()]
+        return [
+            TestSynthWordsTask(number_of_words=args.number_of_words, step=args.step)
+        ]
 
 
 class SynthCommand(CommandGroup):

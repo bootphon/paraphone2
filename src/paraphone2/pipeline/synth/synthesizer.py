@@ -55,11 +55,17 @@ class GoogleSpeakSynthesizer:
     NUMBER_RETRIES = 4
     RETRY_WAIT_TIME = 10.0
 
-    def __init__(self, language_code: str, voice_id: str, credentials_path: Path):
+    def __init__(
+        self,
+        language_code: str,
+        voice_id: str,
+        credentials_path: Path,
+        tts_alphabet: str = "ipa",
+    ):
         self.lang = language_code
         self.credentials_file = credentials_path
         self.voice_id = voice_id
-        self.credentials_file = credentials_path
+        self.tts_alphabet = tts_alphabet
         self.voice = texttospeech.VoiceSelectionParams(
             language_code=self.lang,
             name=self.voice_id,
@@ -72,20 +78,27 @@ class GoogleSpeakSynthesizer:
         )
 
     async def _synth_worker(self, synth_input: SynthesisInput) -> bytes | None:
-        for _ in range(self.NUMBER_RETRIES):
+        last_error: str | None = None
+        for attempt in range(self.NUMBER_RETRIES):
             try:
                 response = await self.client.synthesize_speech(
                     input=synth_input, voice=self.voice, audio_config=self.audio_config
                 )
-            except GoogleAPICallError:
+            except GoogleAPICallError as err:
+                last_error = str(err)
                 wait_time = random.random() * self.RETRY_WAIT_TIME
-                logger.debug(f"Error in synth, retrying in {wait_time}s")
+                logger.debug(
+                    f"synth error (attempt {attempt + 1}/{self.NUMBER_RETRIES}), "
+                    f"retrying in {wait_time:.1f}s: {err}"
+                )
                 await asyncio.sleep(wait_time)
                 continue
             else:
                 return response.audio_content
-        else:
-            return None
+        logger.warning(
+            f"synth gave up after {self.NUMBER_RETRIES} attempts: {last_error}"
+        )
+        return None
 
     async def synth_ssml(self, ssml: str) -> bytes | None:
         response = await self._synth_worker(texttospeech.SynthesisInput(ssml=ssml))
@@ -97,6 +110,26 @@ class GoogleSpeakSynthesizer:
         ssml = self.SSML_TEMPLATE.format(phonemes="".join(phonemes))
         response = await self.synth_ssml(ssml)
         return response, phonemes
+
+    async def synth_yomigana(
+        self, phonemes: list[str]
+    ) -> tuple[bytes | None, list[str]]:
+        # NB: katakana is sent as plain text — Chirp3-HD rejects CustomPronunciations (see 54).
+        # Accent is therefore uncontrolled (v1); restoring YOMIGANA accent control is a follow-up.
+        from .japanese import UnconvertibleError, phonemes_to_katakana
+
+        try:
+            kana = phonemes_to_katakana(phonemes)
+        except UnconvertibleError:
+            return None, phonemes
+        response = await self._synth_worker(texttospeech.SynthesisInput(text=kana))
+        return response, phonemes
+
+    async def synth_form(self, phonemes: list[str]) -> tuple[bytes | None, list[str]]:
+        """Synthesise one form, choosing the payload by the pack's tts_alphabet."""
+        if self.tts_alphabet == "yomigana":
+            return await self.synth_yomigana(phonemes)
+        return await self.synth_phonemes(phonemes)
 
     async def synth_text(self, text: str) -> bytes | None:
         response = await self._synth_worker(texttospeech.SynthesisInput(text=text))
@@ -114,8 +147,9 @@ class ConfigurableSynthesizer(GoogleSpeakSynthesizer):
         voice_id: str,
         credentials_path: Path,
         audio_format: AudioFormat,
+        tts_alphabet: str = "ipa",
     ) -> None:
-        super().__init__(lang, voice_id, credentials_path)
+        super().__init__(lang, voice_id, credentials_path, tts_alphabet=tts_alphabet)
         encoding = _API_ENCODING[audio_format]
         if audio_format in ("wav", "flac"):
             self.audio_config = texttospeech.AudioConfig(
