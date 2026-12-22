@@ -131,10 +131,10 @@ class TokenizedWordsCSV(WorkspaceCSV):
 
 
 class TokenizeTask(BaseTask):
-    """Tokenize every registered dataset into generated/tokenized/{all.csv, per_text/*.csv}."""
+    """Tokenize every registered dataset into generated/tokenized/{all.csv, per_text/<dataset>/*.csv}."""
 
     requires = ["imported/language_pack/dict.csv", "config.yml"]
-    creates = ["generated/tokenized/all.csv", "generated/tokenized/per_text/*.csv"]
+    creates = ["generated/tokenized/all.csv", "generated/tokenized/per_text/*/*.csv"]
 
     # Keep letters of any script plus apostrophe/hyphen (clitics, compounds); split on the rest.
     _DEFAULT_NON_LETTERS_RE: re.Pattern = re.compile(r"[^\w'-]+", re.UNICODE)
