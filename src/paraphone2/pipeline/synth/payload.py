@@ -26,7 +26,13 @@ def _fold(phones: list[str], config: SynthConfig) -> str:
     return "".join(folded)
 
 
-def _build_request(form: str, config: SynthConfig) -> SynthesisInput:
+def build_request(form: str, config: SynthConfig) -> SynthesisInput:
+    """The request for one space-separated form.
+
+    Raises:
+        UnconvertibleError: if the form can't be written in the TTS alphabet.
+        UnsupportedError: if the pack's `tts_alphabet` is unknown.
+    """
     phones = form.split(" ")
     if config.tts_alphabet == "ipa":
         return SynthesisInput(ssml=SSML_TEMPLATE.format(phonemes=_fold(phones, config)))
@@ -50,7 +56,7 @@ def build_requests(forms: list[str], config: SynthConfig) -> dict[str, Synthesis
     errors: list[str] = []
     for form in forms:
         try:
-            requests[form] = _build_request(form, config)
+            requests[form] = build_request(form, config)
         except UnconvertibleError as err:
             errors.append(str(err))
     if errors:
