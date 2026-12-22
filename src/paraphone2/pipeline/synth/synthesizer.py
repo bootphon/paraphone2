@@ -37,7 +37,12 @@ def write_audio(audio_bytes: bytes, path: Path, audio_format: AudioFormat) -> No
             raw_frames = wf.readframes(wf.getnframes())
             sample_rate = wf.getframerate()
             data = np.frombuffer(raw_frames, dtype=np.int16)
-            sf.write(str(path), data, samplerate=sample_rate, subtype="PCM_16")
+        # Encode FLAC in memory, then write the bytes with Python: libsndfile's C open() fails
+        # with "System error" on non-ASCII paths (the IPA phonemes in the filename, e.g.
+        # "…_p_ɔ_t_ə.flac"). Python's path.write_bytes handles the unicode filename fine.
+        buffer = io.BytesIO()
+        sf.write(buffer, data, samplerate=sample_rate, format="FLAC", subtype="PCM_16")
+        path.write_bytes(buffer.getvalue())
     else:
         raise UnsupportedError(f"This {audio_format} is not supported")
 
@@ -61,14 +66,18 @@ class GoogleSpeakSynthesizer:
         voice_id: str,
         credentials_path: Path,
         tts_alphabet: str = "ipa",
+        folding: dict[str, str] | None = None,
+        supported: list[str] | None = None,
     ):
         self.lang = language_code
         self.credentials_file = credentials_path
         self.voice_id = voice_id
         self.tts_alphabet = tts_alphabet
+        self.folding = folding or {}
+        self.supported = set(supported or [])
+        self._warned_unsupported = False
         self.voice = texttospeech.VoiceSelectionParams(
-            language_code=self.lang,
-            name=self.voice_id,
+            language_code=self.lang, name=self.voice_id
         )
         self.audio_config = texttospeech.AudioConfig(
             audio_encoding=texttospeech.AudioEncoding.OGG_OPUS
@@ -107,7 +116,16 @@ class GoogleSpeakSynthesizer:
     async def synth_phonemes(
         self, phonemes: list[str]
     ) -> tuple[bytes | None, list[str]]:
-        ssml = self.SSML_TEMPLATE.format(phonemes="".join(phonemes))
+        folded = [self.folding.get(p, p) for p in phonemes]
+        if self.supported and not self._warned_unsupported:
+            missing = sorted(t for t in folded if t not in self.supported)
+            if missing:
+                self._warned_unsupported = True
+                logger.warning(
+                    f"[{self.lang}] phonemes not in the TTS set (will likely be silent): "
+                    f"{', '.join(missing)}"
+                )
+        ssml = self.SSML_TEMPLATE.format(phonemes="".join(folded))
         response = await self.synth_ssml(ssml)
         return response, phonemes
 
@@ -148,13 +166,21 @@ class ConfigurableSynthesizer(GoogleSpeakSynthesizer):
         credentials_path: Path,
         audio_format: AudioFormat,
         tts_alphabet: str = "ipa",
+        folding: dict[str, str] | None = None,
+        supported: list[str] | None = None,
     ) -> None:
-        super().__init__(lang, voice_id, credentials_path, tts_alphabet=tts_alphabet)
+        super().__init__(
+            lang,
+            voice_id,
+            credentials_path,
+            tts_alphabet=tts_alphabet,
+            folding=folding,
+            supported=supported,
+        )
         encoding = _API_ENCODING[audio_format]
         if audio_format in ("wav", "flac"):
             self.audio_config = texttospeech.AudioConfig(
-                audio_encoding=encoding,
-                sample_rate_hertz=_WAV_SAMPLE_RATE,
+                audio_encoding=encoding, sample_rate_hertz=_WAV_SAMPLE_RATE
             )
         else:
             self.audio_config = texttospeech.AudioConfig(audio_encoding=encoding)

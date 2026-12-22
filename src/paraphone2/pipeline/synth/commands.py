@@ -52,13 +52,22 @@ class SynthTestCommand(BaseCommand):
             help="number of words to sample; each is synthesised with a non-word (default: 5)",
         )
         parser.add_argument(
+            "-m",
+            "--model",
+            choices=["wavenet", "neural2", "chirp3"],
+            default=None,
+            help="restrict the test to one TTS model (default: all models in the pack)",
+        )
+        parser.add_argument(
             "--step", type=int, default=None, help="filter step to read (default: last)"
         )
 
     @classmethod
     def build_task(cls, args: Namespace, workspace: Workspace) -> list[BaseTask]:
         return [
-            TestSynthWordsTask(number_of_words=args.number_of_words, step=args.step)
+            TestSynthWordsTask(
+                number_of_words=args.number_of_words, step=args.step, model=args.model
+            )
         ]
 
 

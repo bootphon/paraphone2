@@ -88,12 +88,10 @@ class _OrthographicForm(pydantic.BaseModel):
 
 class _SynthConfig(pydantic.BaseModel):
     tts_alphabet: str = "ipa"
-    language_code: str | None = (
-        None  # BCP-47 for Google TTS (e.g. "de-DE"); from the pack
-    )
-    voices: dict[str, list[str]] = pydantic.Field(
-        default_factory=dict
-    )  # tts model -> voice ids
+    language_code: str | None = None
+    voices: dict[str, list[str]] = pydantic.Field(default_factory=dict)
+    folding: dict[str, str] = pydantic.Field(default_factory=dict)
+    supported: list[str] = pydantic.Field(default_factory=list)
 
 
 class _TokenizerConfig(pydantic.BaseModel):

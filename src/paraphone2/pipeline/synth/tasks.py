@@ -195,6 +195,8 @@ class SynthWordsTask(_SynthWordsBase):
                     credentials_path,
                     ext,  # pyright: ignore[reportArgumentType]
                     tts_alphabet=tts_alphabet,
+                    folding=pack.synth.folding,
+                    supported=pack.synth.supported,
                 )
                 voice_folder = audio_root / voice_id
                 remaining = [
@@ -227,11 +229,13 @@ class TestSynthWordsTask(_SynthWordsBase):
         self,
         number_of_words: int = 5,
         step: int | None = None,
+        model: str | None = None,
         audio_format: AudioFormat = "flac",
     ) -> None:
         super().__init__()
         self.number_of_words = number_of_words
         self.step = step
+        self.model = model
         self.audio_format = audio_format
         self._output_context = {"ext": audio_format}
 
@@ -262,8 +266,19 @@ class TestSynthWordsTask(_SynthWordsBase):
                 f"the {workspace.lang!r} pack has no TTS voices; add synth.language_code + "
                 f"synth.voices to the pack (see paraphone_languages / PL13)"
             )
+
         # every voice across every model (not one per model)
-        voice_ids = [v for voices in pack.synth.voices.values() for v in voices]
+        if self.model is not None:
+            voice_ids = pack.synth.voices.get(self.model, [])
+            if not voice_ids:
+                raise UnsupportedError(
+                    f"the {workspace.lang!r} pack has no {self.model!r} voices; "
+                    f"available models: {', '.join(pack.synth.voices) or '(none)'}"
+                )
+        else:
+            # every voice across every model
+            voice_ids = [v for voices in pack.synth.voices.values() for v in voices]
+
         credentials_path = workspace.credentials / "credentials.json"
 
         filtered_dir = workspace.filtered_candidates_dir("phonetic")
@@ -302,6 +317,8 @@ class TestSynthWordsTask(_SynthWordsBase):
                     credentials_path,
                     ext,  # pyright: ignore[reportArgumentType]
                     tts_alphabet=tts_alphabet,
+                    folding=pack.synth.folding,
+                    supported=pack.synth.supported,
                 )
                 await self.run_pho_synth(
                     workspace,
