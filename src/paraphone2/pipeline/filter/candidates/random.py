@@ -3,25 +3,49 @@ import random
 import polars as pl
 
 from paraphone2.core import Workspace
+from paraphone2.core.utils import logger
 from paraphone2.pipeline.filter.base import OrthographicFilterTask, PhoneticFilterTask
 
 DEFAULT_SEED = 4577
 
 
 class _RandomMixin:
-    """Keep a random fraction of the candidate rows (reproducible via `seed`)."""
+    """Keep a random fraction, or a random number, of the candidate rows (reproducible via `seed`).
+
+    Raises:
+        ValueError: unless exactly one of `ratio` (in (0, 1)) and `num` (positive) is given.
+    """
 
     step_name = "random"
 
-    def __init__(self, ratio: float, seed: int = DEFAULT_SEED) -> None:
+    def __init__(
+        self,
+        ratio: float | None = None,
+        num: int | None = None,
+        seed: int = DEFAULT_SEED,
+    ) -> None:
         super().__init__()
-        if not 0 < ratio < 1.0:
+        if (ratio is None) == (num is None):
+            raise ValueError("give exactly one of ratio and num")
+        if ratio is not None and not 0 < ratio < 1.0:
             raise ValueError(f"ratio must be in (0, 1), got {ratio}")
+        if num is not None and num <= 0:
+            raise ValueError(f"num must be positive, got {num}")
         self.ratio = ratio
+        self.num = num
         self.seed = seed
 
     def transform(self, df: pl.DataFrame, workspace: Workspace) -> pl.DataFrame:
-        return df.sample(fraction=self.ratio, seed=self.seed, shuffle=True)
+        if self.num is None:
+            return df.sample(fraction=self.ratio, seed=self.seed, shuffle=True)
+        if self.num == len(df):
+            return df
+        if self.num > len(df):
+            logger.warning(
+                f"[random] asked for {self.num} rows but only {len(df)} are left; keeping all"
+            )
+            return df
+        return df.sample(n=self.num, seed=self.seed, shuffle=True)
 
 
 class RandomPhoneticFilter(_RandomMixin, PhoneticFilterTask):
