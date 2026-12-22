@@ -1,4 +1,5 @@
 from argparse import ArgumentParser, Namespace
+from pathlib import Path
 
 from paraphone2.core import BaseCommand, BaseTask, Workspace
 
@@ -120,8 +121,25 @@ class WuggyHomophonesPhoneticCommand(BaseCommand):
     DESCRIPTION = "Drop phonetic candidates that are homophones of a real word"
 
     @classmethod
+    def init_parser(cls, parser: ArgumentParser) -> None:
+        parser.add_argument(
+            "--tts",
+            action="store_true",
+            help="also drop those that would get the same audio as a real word, once their "
+            "phones are replaced by the ones the TTS accepts",
+        )
+        parser.add_argument(
+            "--extra-dict",
+            type=Path,
+            action="append",
+            default=[],
+            metavar="DICT_CSV",
+            help="dict.csv of another pack, whose words also count as real (repeatable)",
+        )
+
+    @classmethod
     def build_task(cls, args: Namespace, workspace: Workspace) -> BaseTask:
-        return WuggyHomophonesPhoneticFilter()
+        return WuggyHomophonesPhoneticFilter(tts=args.tts, extra_dicts=args.extra_dict)
 
 
 class HomographeOrthographicCommand(BaseCommand):

@@ -1,9 +1,23 @@
+import typing as t
+from pathlib import Path
+
 import polars as pl
 
 from paraphone2.core import Workspace
+from paraphone2.core.utils import logger
 from paraphone2.pipeline.filter.base import OrthographicFilterTask, PhoneticFilterTask
-from paraphone2.pipeline.imports.language import DictionaryCSV
+from paraphone2.pipeline.imports.language import (
+    DictionaryCSV,
+    SynthConfig,
+    installed_pack,
+)
 from paraphone2.pipeline.phonemize.tasks import PhonemizedWordsCSV
+from paraphone2.pipeline.synth.japanese import UnconvertibleError
+from paraphone2.pipeline.synth.payload import (
+    build_request,
+    build_requests,
+    request_text,
+)
 from paraphone2.pipeline.tokenize.tasks import TokenizedWordsCSV
 
 
@@ -49,13 +63,24 @@ class WuggyHomophonesPhoneticFilter(PhoneticFilterTask):
 
     Checks `fake_phonetic` against every real phonetic form (the pack dictionary plus the
     phonemized word list) so no generated candidate is accidentally a real word.
+
+    With `tts`, the forms are compared as sent to the TTS, after the pack's `synth.folding`. This
+    also drops fakes that differ from a real word but would get the same audio, e.g. de `h ɛː m t ə`
+    and `h ɛ m t ə`, as `ɛː` is folded to `ɛ`.
+
+    `extra_dicts` are `dict.csv` files of other packs, whose words also count as real.
     """
 
-    step_name = "wuggy-homophones"
     requires = [
         "imported/language_pack/dict.csv",
         "generated/phonemized/all.csv",
     ]
+
+    def __init__(self, tts: bool = False, extra_dicts: t.Sequence[Path] = ()) -> None:
+        super().__init__()
+        self.tts = tts
+        self.extra_dicts = extra_dicts
+        self.step_name = "wuggy-homophones-tts" if tts else "wuggy-homophones"
 
     def _load_real_phonetic_forms(self, workspace: Workspace) -> set[str]:
         """Collect every real word's phonetic form (space-joined phonemes)."""
@@ -64,11 +89,41 @@ class WuggyHomophonesPhoneticFilter(PhoneticFilterTask):
         real_forms.update(" ".join(phonemes) for _, phonemes, _ in dictionary)
         phonemized = PhonemizedWordsCSV(workspace.phonemized / "all.csv")
         real_forms.update(" ".join(phones) for _, phones in phonemized)
+        for path in self.extra_dicts:
+            extra = DictionaryCSV(path)
+            extra.check_schema()
+            real_forms.update(" ".join(phonemes) for _, phonemes, _ in extra)
         return real_forms
+
+    def _real_tts_inputs(self, real_forms: set[str], config: SynthConfig) -> set[str]:
+        """The real forms as sent to the TTS, without those it can't take."""
+        inputs: set[str] = set()
+        skipped = 0
+        for form in real_forms:
+            try:
+                inputs.add(request_text(build_request(form, config)))
+            except UnconvertibleError:
+                skipped += 1
+        if skipped:
+            logger.warning(
+                f"[{self.step_name}] {skipped}/{len(real_forms)} real forms can't be sent to "
+                f"the TTS: only compared by their phones"
+            )
+        return inputs
 
     def get_expression(self, workspace: Workspace, df: pl.DataFrame) -> pl.Expr:
         real_forms = self._load_real_phonetic_forms(workspace)
-        return pl.col("fake_phonetic").is_in(real_forms).not_()
+        is_real = pl.col("fake_phonetic").is_in(real_forms)
+        if self.tts:
+            config = installed_pack(workspace).synth
+            real_inputs = self._real_tts_inputs(real_forms, config)
+            # raises if a fake can't be sent to the TTS
+            requests = build_requests(df["fake_phonetic"].unique().to_list(), config)
+            same_audio = [
+                f for f, r in requests.items() if request_text(r) in real_inputs
+            ]
+            is_real |= pl.col("fake_phonetic").is_in(same_audio)
+        return is_real.not_()
 
 
 class HomographeOrthographicFilter(OrthographicFilterTask):
