@@ -28,29 +28,59 @@ from .random import (
 
 class RandomPhoneticCommand(BaseCommand):
     COMMAND = "random"
-    DESCRIPTION = "Keep a random fraction of the phonetic candidates"
+    DESCRIPTION = "Keep a random fraction or number of the phonetic candidates"
 
     @classmethod
     def init_parser(cls, parser: ArgumentParser) -> None:
-        parser.add_argument("-r", "--ratio", default=0.2, type=float)
+        size = parser.add_mutually_exclusive_group()
+        size.add_argument(
+            "-r",
+            "--ratio",
+            type=float,
+            default=0.2,
+            help="fraction of rows to keep (default: %(default)s)",
+        )
+        size.add_argument(
+            "-n",
+            "--num",
+            type=int,
+            help="number of rows to keep (all if fewer are left)",
+        )
         parser.add_argument("-s", "--seed", default=4577, type=int)
 
     @classmethod
     def build_task(cls, args: Namespace, workspace: Workspace) -> BaseTask:
+        if args.num is not None:
+            return RandomPhoneticFilter(num=args.num, seed=args.seed)
         return RandomPhoneticFilter(ratio=args.ratio, seed=args.seed)
 
 
 class RandomOrthographicCommand(BaseCommand):
     COMMAND = "random"
-    DESCRIPTION = "Keep a random fraction of the orthographic candidates"
+    DESCRIPTION = "Keep a random fraction or number of the orthographic candidates"
 
     @classmethod
     def init_parser(cls, parser: ArgumentParser) -> None:
-        parser.add_argument("-r", "--ratio", default=0.2, type=float)
+        size = parser.add_mutually_exclusive_group()
+        size.add_argument(
+            "-r",
+            "--ratio",
+            type=float,
+            default=0.2,
+            help="fraction of rows to keep (default: %(default)s)",
+        )
+        size.add_argument(
+            "-n",
+            "--num",
+            type=int,
+            help="number of rows to keep (all if fewer are left)",
+        )
         parser.add_argument("-s", "--seed", default=4577, type=int)
 
     @classmethod
     def build_task(cls, args: Namespace, workspace: Workspace) -> BaseTask:
+        if args.num is not None:
+            return RandomOrthographicFilter(num=args.num, seed=args.seed)
         return RandomOrthographicFilter(ratio=args.ratio, seed=args.seed)
 
 
