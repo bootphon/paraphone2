@@ -18,7 +18,13 @@ from .levenshtein import (
     LevenshteinPhoneticFilter,
 )
 from .min_candidates import MinCandidatesOrthographicFilter, MinCandidatesPhoneticFilter
-from .ngram import NgramOrthographicFilter, NgramPhoneticFilter
+from .ngram import (
+    SCORES,
+    BalancePhoneticFilter,
+    NgramOrthographicFilter,
+    NgramPhoneticFilter,
+    ScorePhoneticFilter,
+)
 from .random import (
     RandomOrthographicFilter,
     RandomPairsOrthographicFilter,
@@ -118,8 +124,16 @@ class HomophonesPhoneticCommand(BaseCommand):
     DESCRIPTION = "Keep only the most frequent graphemic form per homophone group"
 
     @classmethod
+    def init_parser(cls, parser: ArgumentParser) -> None:
+        parser.add_argument(
+            "--tts",
+            action="store_true",
+            help="words that would get the same audio from the TTS are homophones too",
+        )
+
+    @classmethod
     def build_task(cls, args: Namespace, workspace: Workspace) -> BaseTask:
-        return MostFrequentHomophonePhoneticFilter()
+        return MostFrequentHomophonePhoneticFilter(tts=args.tts)
 
 
 class WuggyHomophonesPhoneticCommand(BaseCommand):
@@ -263,6 +277,54 @@ class NgramPhoneticCommand(BaseCommand):
     def build_task(cls, args: Namespace, workspace: Workspace) -> BaseTask:
         return NgramPhoneticFilter(
             num=args.num, metric=args.metric, normalize=args.normalize
+        )
+
+
+class ScorePhoneticCommand(BaseCommand):
+    COMMAND = "score"
+    DESCRIPTION = (
+        "Add length, frequency and ngram score columns, for balance and subsample"
+    )
+
+    @classmethod
+    def build_task(cls, args: Namespace, workspace: Workspace) -> BaseTask:
+        return ScorePhoneticFilter()
+
+
+class BalancePhoneticCommand(BaseCommand):
+    COMMAND = "balance"
+    DESCRIPTION = (
+        "Keep N fakes per word, each used once, so that the word is the more probable one in half "
+        "of the pairs (after score; instead of remove-duplicates and ngram)"
+    )
+
+    @classmethod
+    def init_parser(cls, parser: ArgumentParser) -> None:
+        parser.add_argument(
+            "-n",
+            "--num",
+            type=int,
+            default=1,
+            help="fakes per word (default: %(default)s)",
+        )
+        parser.add_argument(
+            "--scores",
+            nargs="+",
+            default=SCORES,
+            metavar="SCORE",
+            help="scores to balance (default: %(default)s)",
+        )
+        parser.add_argument("-s", "--seed", default=4577, type=int)
+        parser.add_argument(
+            "--tts",
+            action="store_true",
+            help="use only one of the fakes that would get the same audio from the TTS",
+        )
+
+    @classmethod
+    def build_task(cls, args: Namespace, workspace: Workspace) -> BaseTask:
+        return BalancePhoneticFilter(
+            num=args.num, scores=args.scores, seed=args.seed, tts=args.tts
         )
 
 

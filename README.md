@@ -62,9 +62,28 @@ and the **generated pairs after**:
 uv run paraphone $WS filter candidates phonetic init
 uv run paraphone $WS filter candidates phonetic equals
 uv run paraphone $WS filter candidates phonetic levenshtein --threshold 2
-uv run paraphone $WS filter candidates phonetic ngram -n 5
+uv run paraphone $WS filter candidates phonetic ngram -n 5     # the 5 closest in ngram statistics
 # others: random, random-pairs, homophones, wuggy-homophones, remove-duplicates, min-candidates
 ```
+
+For a word/non-word benchmark, `ngram` isn't enough: the real word is still more probable than its
+fakes in most pairs, so ngram statistics alone can tell them apart. Instead:
+
+```sh
+uv run paraphone $WS filter candidates phonetic score            # add length, frequency, ngram scores
+uv run paraphone $WS filter candidates phonetic balance -n 1     # fakes per word, 50% on each score
+uv run paraphone $WS filter candidates phonetic subsample -n 15000 \
+    --group-by length frequency:1,5,20 --balance type_bigram type_trigram
+uv run paraphone $WS filter candidates phonetic split dev=3000 test=12000 \
+    --group-by length frequency:1,5,20 --balance type_bigram type_trigram
+```
+
+`subsample` keeps whole words, with all their fakes. It works with any column of the candidates:
+`--group-by` keeps the share of each group, `--balance`, `--lowest` or `--highest` choose the words
+(at random without them). `split` adds a `split` column, with the same groups and balance in each.
+
+Before synthesis, use `--tts` with `wuggy-homophones`, `homophones` and `balance`: forms that Google
+would say the same way then count as the same form.
 
 Each filter reads the previous step and writes the next (`words_N_*.csv` / `candidates_N_*.csv`),
 logging how many it kept. Downstream reads the last step, or pick one with `--step N`.

@@ -15,8 +15,8 @@ from paraphone2.pipeline.phonemize.tasks import PhonemizedWordsCSV
 from paraphone2.pipeline.synth.japanese import UnconvertibleError
 from paraphone2.pipeline.synth.payload import (
     build_request,
-    build_requests,
     request_text,
+    tts_inputs,
 )
 from paraphone2.pipeline.tokenize.tasks import TokenizedWordsCSV
 
@@ -36,12 +36,24 @@ class MostFrequentHomophonePhoneticFilter(PhoneticFilterTask):
     For every set of real words sharing a `phonetic` form, the word with the highest
     corpus frequency wins; rows whose `word` is not a winner are dropped (their fake-word
     pairs go with them). Frequencies come from the tokenized counts.
+
+    With `tts`, words that would get the same audio are homophones too, e.g. de `n ɛ t` (nett) and
+    `n ɛː t` (näht), as `ɛː` is folded to `ɛ`.
     """
 
-    step_name = "homophones"
     requires = PhoneticFilterTask.requires + ["generated/tokenized/all.csv"]
 
+    def __init__(self, tts: bool = False) -> None:
+        super().__init__()
+        self.tts = tts
+        self.step_name = "homophones-tts" if tts else "homophones"
+
     def transform(self, df: pl.DataFrame, workspace: Workspace) -> pl.DataFrame:
+        sound = pl.col("phonetic")
+        if self.tts:
+            forms = df["phonetic"].unique().to_list()
+            sent = tts_inputs(forms, installed_pack(workspace).synth)
+            sound = sound.replace_strict(sent, return_dtype=pl.String)
         word_freq = TokenizedWordsCSV(workspace.tokenized / "all.csv").to_dict()
         kept_words = (
             df.select(["word", "phonetic"])
@@ -49,10 +61,11 @@ class MostFrequentHomophonePhoneticFilter(PhoneticFilterTask):
             .with_columns(
                 pl.col("word")
                 .replace_strict(word_freq, default=0, return_dtype=pl.Int64)
-                .alias("freq")
+                .alias("freq"),
+                sound.alias("sound"),
             )
-            .sort("freq", descending=True)
-            .unique(subset=["phonetic"], keep="first")
+            .sort(["freq", "word"], descending=[True, False])
+            .unique(subset=["sound"], keep="first")
             .get_column("word")
         )
         return df.filter(pl.col("word").is_in(kept_words))
@@ -118,10 +131,8 @@ class WuggyHomophonesPhoneticFilter(PhoneticFilterTask):
             config = installed_pack(workspace).synth
             real_inputs = self._real_tts_inputs(real_forms, config)
             # raises if a fake can't be sent to the TTS
-            requests = build_requests(df["fake_phonetic"].unique().to_list(), config)
-            same_audio = [
-                f for f, r in requests.items() if request_text(r) in real_inputs
-            ]
+            fake_inputs = tts_inputs(df["fake_phonetic"].unique().to_list(), config)
+            same_audio = [f for f, sent in fake_inputs.items() if sent in real_inputs]
             is_real |= pl.col("fake_phonetic").is_in(same_audio)
         return is_real.not_()
 

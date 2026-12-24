@@ -73,3 +73,12 @@ def build_requests(forms: list[str], config: SynthConfig) -> dict[str, Synthesis
 def request_text(request: SynthesisInput) -> str:
     """The text or SSML string sent to Google, which bills every character, tags included."""
     return request.ssml or request.text
+
+
+def tts_inputs(forms: list[str], config: SynthConfig) -> dict[str, str]:
+    """Map each form to the string sent to Google: forms with the same one get the same audio.
+
+    Raises:
+        UnsupportedError: as `build_requests`.
+    """
+    return {f: request_text(r) for f, r in build_requests(forms, config).items()}

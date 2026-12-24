@@ -1,4 +1,5 @@
 from .commands import (
+    BalancePhoneticCommand,
     EqualsPhoneticCommand,
     HomographeOrthographicCommand,
     HomophonesPhoneticCommand,
@@ -14,6 +15,7 @@ from .commands import (
     RandomPhoneticCommand,
     RemoveDuplicatesOrthographicCommand,
     RemoveDuplicatesPhoneticCommand,
+    ScorePhoneticCommand,
     SplitOrthographicCommand,
     SplitPhoneticCommand,
     SubsampleOrthographicCommand,
@@ -31,6 +33,8 @@ PHONETIC_FILTERS = [
     LevenshteinPhoneticCommand,
     MinCandidatesPhoneticCommand,
     NgramPhoneticCommand,
+    ScorePhoneticCommand,
+    BalancePhoneticCommand,
     SubsamplePhoneticCommand,
     SplitPhoneticCommand,
 ]

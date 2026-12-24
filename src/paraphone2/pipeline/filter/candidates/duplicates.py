@@ -10,7 +10,7 @@ from paraphone2.pipeline.tokenize.tasks import TokenizedWordsCSV
 _FREQ_COL = "_freq"
 
 
-def _max_matching(
+def max_matching(
     candidates: dict[str, list[str]], priority: list[str]
 ) -> dict[str, str]:
     """Maximum word -> fake matching (each fake used once), Hopcroft-Karp.
@@ -106,7 +106,7 @@ class _RemoveDuplicatesMixin:
             candidates[word].append(fake)
         priority = list(candidates)  # by frequency, then word
 
-        owner = {f: w for w, f in _max_matching(candidates, priority).items()}
+        owner = {f: w for w, f in max_matching(candidates, priority).items()}
         for word in priority:  # fakes left over: most frequent word first
             for fake in candidates[word]:
                 owner.setdefault(fake, word)
