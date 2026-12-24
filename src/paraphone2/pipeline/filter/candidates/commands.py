@@ -25,6 +25,12 @@ from .random import (
     RandomPairsPhoneticFilter,
     RandomPhoneticFilter,
 )
+from .split import SplitOrthographicFilter, SplitPhoneticFilter, SplitSize
+from .subsample import (
+    GroupBy,
+    SubsampleOrthographicFilter,
+    SubsamplePhoneticFilter,
+)
 
 
 class RandomPhoneticCommand(BaseCommand):
@@ -258,6 +264,107 @@ class NgramPhoneticCommand(BaseCommand):
         return NgramPhoneticFilter(
             num=args.num, metric=args.metric, normalize=args.normalize
         )
+
+
+class _SubsampleCommand(BaseCommand):
+    COMMAND = "subsample"
+    DESCRIPTION = (
+        "Keep N words with all their fakes: at random, by the value of a column, or so that "
+        "scores are balanced between words and fakes"
+    )
+
+    @classmethod
+    def init_parser(cls, parser: ArgumentParser) -> None:
+        parser.add_argument(
+            "-n", "--num", type=int, required=True, help="number of words to keep"
+        )
+        parser.add_argument(
+            "--group-by",
+            nargs="+",
+            type=GroupBy.parse,
+            default=[],
+            metavar="COLUMN[:BOUNDS]",
+            help="keep the share of each group: a column, or bands of a numeric one "
+            "(frequency:1,5,20 -> below 1, 1 to 5, 5 to 20, 20 and more)",
+        )
+        choice = parser.add_mutually_exclusive_group()
+        choice.add_argument(
+            "--balance",
+            nargs="+",
+            default=[],
+            metavar="SCORE",
+            help="drop first the words that keep these scores away from 50%% (the word scores "
+            "higher than the fake, columns SCORE and fake_SCORE)",
+        )
+        choice.add_argument("--lowest", metavar="COLUMN", help="keep the lowest values")
+        choice.add_argument(
+            "--highest", metavar="COLUMN", help="keep the highest values"
+        )
+        parser.add_argument("-s", "--seed", default=4577, type=int)
+
+    @staticmethod
+    def options(args: Namespace) -> dict:
+        names = ("num", "group_by", "balance", "lowest", "highest", "seed")
+        return {name: getattr(args, name) for name in names}
+
+
+class SubsamplePhoneticCommand(_SubsampleCommand):
+    @classmethod
+    def build_task(cls, args: Namespace, workspace: Workspace) -> BaseTask:
+        return SubsamplePhoneticFilter(**cls.options(args))
+
+
+class SubsampleOrthographicCommand(_SubsampleCommand):
+    @classmethod
+    def build_task(cls, args: Namespace, workspace: Workspace) -> BaseTask:
+        return SubsampleOrthographicFilter(**cls.options(args))
+
+
+class _SplitCommand(BaseCommand):
+    COMMAND = "split"
+    DESCRIPTION = "Add a `split` column (dev, test...): each word is in one split, with all its fakes"
+
+    @classmethod
+    def init_parser(cls, parser: ArgumentParser) -> None:
+        parser.add_argument(
+            "sizes",
+            nargs="+",
+            type=SplitSize.parse,
+            metavar="NAME=SIZE",
+            help="number of words of each split, e.g. dev=5000 test=20000",
+        )
+        parser.add_argument(
+            "--group-by",
+            nargs="+",
+            type=GroupBy.parse,
+            default=[],
+            metavar="COLUMN[:BOUNDS]",
+            help="same share of each group in every split (as in subsample)",
+        )
+        parser.add_argument(
+            "--balance",
+            nargs="+",
+            default=[],
+            metavar="SCORE",
+            help="same balance of these scores in every split, the most important first",
+        )
+        parser.add_argument("-s", "--seed", default=4577, type=int)
+
+    @staticmethod
+    def options(args: Namespace) -> dict:
+        return {k: getattr(args, k) for k in ("sizes", "group_by", "balance", "seed")}
+
+
+class SplitPhoneticCommand(_SplitCommand):
+    @classmethod
+    def build_task(cls, args: Namespace, workspace: Workspace) -> BaseTask:
+        return SplitPhoneticFilter(**cls.options(args))
+
+
+class SplitOrthographicCommand(_SplitCommand):
+    @classmethod
+    def build_task(cls, args: Namespace, workspace: Workspace) -> BaseTask:
+        return SplitOrthographicFilter(**cls.options(args))
 
 
 class NgramOrthographicCommand(BaseCommand):

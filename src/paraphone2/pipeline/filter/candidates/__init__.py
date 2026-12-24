@@ -14,6 +14,10 @@ from .commands import (
     RandomPhoneticCommand,
     RemoveDuplicatesOrthographicCommand,
     RemoveDuplicatesPhoneticCommand,
+    SplitOrthographicCommand,
+    SplitPhoneticCommand,
+    SubsampleOrthographicCommand,
+    SubsamplePhoneticCommand,
     WuggyHomophonesPhoneticCommand,
 )
 
@@ -27,9 +31,13 @@ PHONETIC_FILTERS = [
     LevenshteinPhoneticCommand,
     MinCandidatesPhoneticCommand,
     NgramPhoneticCommand,
+    SubsamplePhoneticCommand,
+    SplitPhoneticCommand,
 ]
 ORTHOGRAPHIC_FILTERS = [
     RandomOrthographicCommand,
+    SubsampleOrthographicCommand,
+    SplitOrthographicCommand,
     HomographeOrthographicCommand,
     RemoveDuplicatesOrthographicCommand,
     LevenshteinOrthographicCommand,
