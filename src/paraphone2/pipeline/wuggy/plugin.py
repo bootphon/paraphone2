@@ -23,11 +23,6 @@ class ParaphoneLanguagePlugin(BaseLanguagePlugin):
 
     def __init__(self, public_name: str) -> None:
         self.public_name = public_name
-        # Repointed at our lexicon file by WuggyGenerator before load():
-        self.default_data = ""
-        self.default_word_lexicon = ""
-        self.default_neighbor_lexicon = ""
-        self.default_lookup_lexicon = ""
 
 
 class PhoneticPlugin(ParaphoneLanguagePlugin):

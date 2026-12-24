@@ -42,7 +42,7 @@ uv run paraphone $WS tokenize
 uv run paraphone $WS phonemize            # add --fallback to phonemise dict-misses with espeak
 uv run paraphone $WS syllabify --phonetic
 
-uv run paraphone $WS wuggy --phonetic -n 10   # 10 fake words per real word
+uv run paraphone $WS wuggy --phonetic -n 20   # about 30 fake words per real word
 ```
 
 ### Filtering

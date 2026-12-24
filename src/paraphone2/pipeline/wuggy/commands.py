@@ -37,7 +37,7 @@ class WuggyCommand(BaseCommand):
             "--num-candidates",
             type=int,
             default=10,
-            help="maximum non-word candidates per word",
+            help="non-words to look for per word; a wider search then adds about half as many",
         )
         parser.add_argument(
             "-w",
@@ -46,6 +46,7 @@ class WuggyCommand(BaseCommand):
             default=1,
             help="parallel generation workers (joblib); 1 = serial",
         )
+        parser.add_argument("-s", "--seed", default=4577, type=int)
 
     @classmethod
     def build_task(
@@ -61,5 +62,6 @@ class WuggyCommand(BaseCommand):
                 args.mode,
                 num_candidates=args.num_candidates,
                 num_workers=args.num_workers,
+                seed=args.seed,
             ),
         ]

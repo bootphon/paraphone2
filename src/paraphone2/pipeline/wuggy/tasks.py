@@ -28,7 +28,7 @@ from paraphone2.pipeline.syllabify.tasks import (
 )
 from paraphone2.pipeline.tokenize.tasks import TokenizedWordsCSV
 
-from .generate import WuggyGenerator, WuggyKwargs
+from .generate import WuggyGenerator
 from .plugin import OrthographicPlugin, ParaphoneLanguagePlugin, PhoneticPlugin
 
 _DICT_ONLY_FREQUENCY = 1.0  # placeholder per-million for words absent from the corpus
@@ -149,15 +149,14 @@ def _build_plugin(workspace: Workspace, form: WuggyForm) -> ParaphoneLanguagePlu
 
 
 def _build_generator(
-    workspace: Workspace, form: WuggyForm, num_candidates: int
+    workspace: Workspace, form: WuggyForm, num_candidates: int, seed: int
 ) -> WuggyGenerator:
     """Load a wuggy generator for `form` from the workspace lexicon + pack plugin."""
     return WuggyGenerator(
         workspace.wuggy / f"lexicon.{_INFIX[form]}.csv",
         _build_plugin(workspace, form),
-        WuggyKwargs(
-            base_ncandidates_per_sequence=num_candidates, output_mode="syllabic"
-        ),
+        num_candidates,
+        seed,
     )
 
 
@@ -165,20 +164,20 @@ def _build_generator(
 # drops its instance attributes on unpickle (language_plugin becomes `dict`). Each loky worker
 # therefore builds its own generator once, cached by the run signature.
 _WORKER_GENERATOR: WuggyGenerator | None = None
-_WORKER_SIGNATURE: tuple[str, str, int] | None = None
+_WORKER_SIGNATURE: tuple[str, str, int, int] | None = None
 
 
 def _worker_generate(
-    key: str, root: str, form: WuggyForm, num_candidates: int
-) -> tuple[str, set[str] | None]:
+    key: str, root: str, form: WuggyForm, num_candidates: int, seed: int
+) -> tuple[str, list[str]]:
     global _WORKER_GENERATOR, _WORKER_SIGNATURE
-    signature = (root, form, num_candidates)
+    signature = (root, form, num_candidates, seed)
     if _WORKER_GENERATOR is None or _WORKER_SIGNATURE != signature:
         _WORKER_GENERATOR = _build_generator(
-            Workspace(Path(root)), form, num_candidates
+            Workspace(Path(root)), form, num_candidates, seed
         )
         _WORKER_SIGNATURE = signature
-    return key, _WORKER_GENERATOR.generate_candidates_safe(key)
+    return key, _WORKER_GENERATOR.generate_candidates(key)
 
 
 class WuggyPrepareTask(BaseTask):
@@ -358,12 +357,17 @@ class WuggyGenerationTask(BaseTask):
     creates = ["generated/candidates/{form}.csv"]
 
     def __init__(
-        self, form: WuggyForm, num_candidates: int = 10, num_workers: int = 1
+        self,
+        form: WuggyForm,
+        num_candidates: int = 10,
+        num_workers: int = 1,
+        seed: int = 4577,
     ) -> None:
         super().__init__()
         self.form = form
         self.num_candidates = num_candidates
         self.num_workers = num_workers
+        self.seed = seed
         self._output_context = {"form": form, "infix": _INFIX[form]}
         self.stats_subpath = Path(f"wuggy_generate_{form}.yaml")
 
@@ -389,7 +393,7 @@ class WuggyGenerationTask(BaseTask):
     def _write_phonetic(
         self,
         workspace: Workspace,
-        results: list[tuple[str, set[str] | None]],
+        results: list[tuple[str, list[str]]],
         words_by_key: dict[str, list[str]],
     ) -> int:
         out_csv = PhoneticCandidatesCSV(workspace.candidates / "phonetic.csv")
@@ -415,7 +419,7 @@ class WuggyGenerationTask(BaseTask):
     def _write_orthographic(
         self,
         workspace: Workspace,
-        results: list[tuple[str, set[str] | None]],
+        results: list[tuple[str, list[str]]],
         words_by_key: dict[str, list[str]],
     ) -> int:
         out_csv = OrthographicCandidatesCSV(workspace.candidates / "orthographic.csv")
@@ -439,7 +443,7 @@ class WuggyGenerationTask(BaseTask):
 
     def _generate(
         self, workspace: Workspace, keys: list[str]
-    ) -> list[tuple[str, set[str] | None]]:
+    ) -> list[tuple[str, list[str]]]:
         """Serial in-process, or parallel with one generator built per worker.
 
         A loaded wuggy generator can't be pickled across processes, so the parallel path sends
@@ -447,15 +451,19 @@ class WuggyGenerationTask(BaseTask):
         """
         if self.num_workers > 1:
             return t.cast(
-                "list[tuple[str, set[str] | None]]",
+                "list[tuple[str, list[str]]]",
                 Parallel(n_jobs=self.num_workers, backend="loky")(
                     delayed(_worker_generate)(
-                        key, str(workspace.root_path), self.form, self.num_candidates
+                        key,
+                        str(workspace.root_path),
+                        self.form,
+                        self.num_candidates,
+                        self.seed,
                     )
                     for key in keys
                 ),
             )
-        generator = _build_generator(workspace, self.form, self.num_candidates)  # pyright: ignore[reportArgumentType]
-        return [
-            (key, generator.generate_candidates_safe(key)) for key in tqdm.tqdm(keys)
-        ]
+        generator = _build_generator(
+            workspace, self.form, self.num_candidates, self.seed
+        )  # pyright: ignore[reportArgumentType]
+        return [(key, generator.generate_candidates(key)) for key in tqdm.tqdm(keys)]
