@@ -56,6 +56,28 @@ def audio_rms(audio_bytes: bytes) -> float:
     return float(np.sqrt(np.mean(np.square(samples))))
 
 
+# how each model is written in Google's voice names, <language>-<model>-<voice>
+_MODEL_IN_VOICE_ID: dict[TTS_MODEL_TYPE, str] = {
+    "wavenet": "Wavenet",
+    "neural2": "Neural2",
+    "chirp3": "Chirp3-HD",
+}
+
+
+def full_voice_id(name: str, language_code: str, model: TTS_MODEL_TYPE) -> str:
+    """`Kore` -> `en-US-Chirp3-HD-Kore`; a full name for that language and model is kept.
+
+    Raises:
+        UnsupportedError: if it is the full name of a voice of another language or model.
+    """
+    prefix = f"{language_code}-{_MODEL_IN_VOICE_ID[model]}-"
+    if name.startswith(prefix):
+        return name
+    if "-" in name:
+        raise UnsupportedError(f"{name!r} isn't a {model} voice for {language_code}")
+    return prefix + name
+
+
 class GoogleSpeakSynthesizer:
     # USD per billed character, after the monthly free tier. Every SSML character is billed, tags
     # included: https://cloud.google.com/text-to-speech/pricing

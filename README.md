@@ -96,6 +96,8 @@ Needs Google Cloud TTS credentials:
 uv run paraphone $WS import tts-credentials /path/to/creds.json
 uv run paraphone $WS synth test     # a handful of samples, to check the voices render
 uv run paraphone $WS synth words    # everything (asks for confirmation with a cost estimate)
+# or each split with its own voices:
+uv run paraphone $WS synth words -m chirp3 --split dev --voices Aoede Kore Charon Puck
 ```
 
 ## The pipeline

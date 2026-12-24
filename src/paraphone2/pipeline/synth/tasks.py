@@ -24,6 +24,7 @@ from .synthesizer import (
     ConfigurableSynthesizer,
     GoogleSpeakSynthesizer,
     audio_rms,
+    full_voice_id,
     write_audio,
 )
 
@@ -51,6 +52,11 @@ def _warn_same_audio(requests: dict[str, SynthesisInput]) -> None:
     )
 
 
+def _words_file(split: str | None) -> str:
+    """Name of the list of forms to synthesise: one per split, else `words.csv`."""
+    return f"words_{split}.csv" if split else "words.csv"
+
+
 class WordsForSynthCSV(WorkspaceCSV):
     """Flat deduplicated list of phonetic forms to synthesise (phonetic -> filename stem)."""
 
@@ -69,11 +75,13 @@ class GatherSynthWordsTask(BaseTask):
     """Collect unique phonetic forms (real + fake) from the filtered candidates -> words.csv."""
 
     requires = ["generated/filtered_candidates/phonetic/candidates_0.csv"]
-    creates = ["generated/synth/words.csv"]
+    creates = ["generated/synth/{words_file}"]
 
-    def __init__(self, step: int | None = None) -> None:
+    def __init__(self, step: int | None = None, split: str | None = None) -> None:
         super().__init__()
         self.step = step
+        self.split = split
+        self._output_context = {"words_file": _words_file(split)}
 
     def run(self, workspace: Workspace) -> None:
         filtered_dir = workspace.filtered_candidates_dir("phonetic")
@@ -82,7 +90,15 @@ class GatherSynthWordsTask(BaseTask):
             if self.step is not None
             else last_step(filtered_dir)[0]
         )
-        df = pl.read_csv(src, separator="\t", columns=["phonetic", "fake_phonetic"])
+        df = pl.read_csv(src, separator="\t")
+        if self.split is not None:
+            splits = set(df["split"]) if "split" in df.columns else set()
+            if self.split not in splits:
+                raise UnsupportedError(
+                    f"no split {self.split!r} in {src.name} (splits: "
+                    f"{', '.join(sorted(splits)) or 'none, run `filter candidates split`'})"
+                )
+            df = df.filter(pl.col("split") == self.split)
         seen: set[str] = set()
         rows: list[dict[str, str]] = []
         for column in ("phonetic", "fake_phonetic"):
@@ -94,10 +110,9 @@ class GatherSynthWordsTask(BaseTask):
                     )
         rows.sort(key=lambda r: r["phonetic"])
         workspace.synth.mkdir(parents=True, exist_ok=True)
-        WordsForSynthCSV(workspace.synth / "words.csv").write(rows)
-        logger.info(
-            f"[synth/gather] {len(rows)} unique phonetic forms -> {workspace.synth}/words.csv"
-        )
+        words_path = workspace.synth / _words_file(self.split)
+        WordsForSynthCSV(words_path).write(rows)
+        logger.info(f"[synth/gather] {len(rows)} unique phonetic forms -> {words_path}")
 
 
 class _SynthWordsBase(BaseTask):
@@ -177,9 +192,9 @@ class _SynthWordsBase(BaseTask):
 
 
 class SynthWordsTask(_SynthWordsBase):
-    """Synthesize all phonetic forms in synth/words.csv with every configured voice."""
+    """Synthesize the forms of synth/words.csv (or of one split) with `voices`, else the pack's."""
 
-    requires = ["imported/credentials/credentials.json", "generated/synth/words.csv"]
+    requires = ["imported/credentials/credentials.json", "generated/synth/{words_file}"]
     creates = ["generated/synth/audio/*/*.{ext}"]
 
     def __init__(
@@ -187,10 +202,15 @@ class SynthWordsTask(_SynthWordsBase):
         no_confirmation: bool = False,
         model: TTS_MODEL_TYPE = "chirp3",
         audio_format: AudioFormat = "flac",
+        split: str | None = None,
+        voices: t.Sequence[str] = (),
     ) -> None:
         super().__init__(audio_format)
         self.no_confirmation = no_confirmation
-        self.model = model
+        self.model: TTS_MODEL_TYPE = model
+        self.split = split
+        self.voices = tuple(voices)
+        self._output_context["words_file"] = _words_file(split)
 
     def outputs_exist(self, workspace: Workspace) -> bool:
         """Incremental skip is handled per-voice in run(); don't pre-skip the task"""
@@ -201,12 +221,16 @@ class SynthWordsTask(_SynthWordsBase):
         return [f for f in forms if not self.audio_path(folder, f).exists()]
 
     def run(self, workspace: Workspace) -> None:
-        df = WordsForSynthCSV(workspace.synth / "words.csv").to_polars()
+        df = WordsForSynthCSV(workspace.synth / _words_file(self.split)).to_polars()
         phonetic_forms: list[str] = df["phonetic"].to_list()
 
         pack = installed_pack(workspace)
         language_code = pack.synth.language_code
         voice_ids = pack.synth.voices.get(self.model)
+        if self.voices and language_code:
+            voice_ids = [
+                full_voice_id(name, language_code, self.model) for name in self.voices
+            ]
         if not language_code or not voice_ids:
             raise UnsupportedError(
                 f"the {workspace.lang!r} pack has no TTS voices for model {self.model!r}; "
@@ -274,13 +298,17 @@ class TestSynthWordsTask(_SynthWordsBase):
         self,
         number_of_words: int = 5,
         step: int | None = None,
-        model: str | None = None,
+        model: TTS_MODEL_TYPE | None = None,
         audio_format: AudioFormat = "flac",
+        voices: t.Sequence[str] = (),
     ) -> None:
         super().__init__(audio_format)
+        if voices and model is None:
+            raise UnsupportedError("--voices needs --model")
         self.number_of_words = number_of_words
         self.step = step
-        self.model = model
+        self.model: TTS_MODEL_TYPE | None = model
+        self.voices = tuple(voices)
 
     def outputs_exist(self, workspace: Workspace) -> bool:
         """Always re-run the test sample; don't pre-skip on the glob."""
@@ -289,14 +317,17 @@ class TestSynthWordsTask(_SynthWordsBase):
     def run(self, workspace: Workspace) -> None:
         pack = installed_pack(workspace)
         language_code = pack.synth.language_code
-        if not language_code or not pack.synth.voices:
+        if not language_code or not (pack.synth.voices or self.voices):
             raise UnsupportedError(
                 f"the {workspace.lang!r} pack has no TTS voices; add synth.language_code + "
                 f"synth.voices to the pack (see paraphone_languages / PL13)"
             )
 
-        # every voice across every model (not one per model)
-        if self.model is not None:
+        if self.model is not None and self.voices:
+            voice_ids = [
+                full_voice_id(name, language_code, self.model) for name in self.voices
+            ]
+        elif self.model is not None:
             voice_ids = pack.synth.voices.get(self.model, [])
             if not voice_ids:
                 raise UnsupportedError(
